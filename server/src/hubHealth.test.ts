@@ -282,6 +282,8 @@ describe('health cross-check', () => {
     a.say({ t: 'call.start', roomId: 'r' });
     a.say({ t: 'call.leave', roomId: 'r' });
     expect(probes).toBe(1); // Leave must confirm that media is also empty.
+    await new Promise((r) => setTimeout(r, 0));
+    expect((hub as any).calls.has('r')).toBe(false); // empty in media too: ended
     await hub.runHealthCheck();
     expect(probes).toBe(1); // Health checking adds no second probe.
   });
@@ -338,7 +340,12 @@ describe('a call stays up while the media room still has people in it', () => {
       await vi.advanceTimersByTimeAsync(60_000);
       expect((hub as any).calls.has('r')).toBe(true);
       engine = [];
-      await vi.advanceTimersByTimeAsync(45_000);
+      // The socketless seat is released once the media room has lost it too.
+      for (let i = 0; i < 6; i++) {
+        clock += 10_000;
+        await vi.advanceTimersByTimeAsync(10_000);
+        await hub.runHealthCheck();
+      }
       expect((hub as any).calls.has('r')).toBe(false);
     } finally {
       vi.useRealTimers();
@@ -406,6 +413,69 @@ describe('an emptied call by a dropped connection', () => {
       a2.say({ t: 'call.join', roomId: 'r' });
       vi.advanceTimersByTime(60_000);
       expect(b.sent.some((x) => x.t === 'call.end')).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('seats follow the media room', () => {
+  it('a device that reports call.state after losing its seat is seated again', () => {
+    const { hub, connect } = mk();
+    const a = connect('u1', 'web');
+    const b = connect('u2', 'phone');
+    a.say({ t: 'call.join', roomId: 'r' });
+    b.say({ t: 'call.join', roomId: 'r' });
+    const call = (hub as any).calls.get('r');
+    (hub as any).removeDevice(call, 'u2', 'phone');
+    expect(call.participants.has('u2')).toBe(false);
+    b.say({ t: 'call.state', roomId: 'r', mic: true, cam: false });
+    expect(call.participants.has('u2')).toBe(true);
+    expect(a.calls().at(-1).states['u2:phone'].mic).toBe(true);
+  });
+
+  it('a device the media room holds but the list lost is adopted by the health check', async () => {
+    const { hub, connect } = mk();
+    const a = connect('u1', 'web');
+    a.say({ t: 'call.join', roomId: 'r' });
+    engine = [lk('u1:web', { mic: true }), lk('u2:wlm-pc', { mic: true })];
+    await hub.runHealthCheck();
+    expect(a.calls().at(-1).participants.sort()).toEqual(['u1', 'u2']);
+  });
+
+  it('a socket blip does not take a device out of the call', async () => {
+    vi.useFakeTimers();
+    try {
+      const { hub, connect } = mk();
+      const a = connect('u1', 'web');
+      const b = connect('u2', 'phone');
+      a.say({ t: 'call.join', roomId: 'r' });
+      b.say({ t: 'call.join', roomId: 'r' });
+      engine = [lk('u1:web', { mic: true }), lk('u2:phone', { mic: true })];
+      b.close();
+      await vi.advanceTimersByTimeAsync(5_000);
+      connect('u2', 'phone'); // came back
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect((hub as any).calls.get('r').participants.has('u2')).toBe(true);
+      expect(a.sent.some((x) => x.t === 'call.end')).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a dropped device that left the media room too is released after the grace', async () => {
+    vi.useFakeTimers();
+    try {
+      const { hub, connect } = mk();
+      const a = connect('u1', 'web');
+      const b = connect('u2', 'phone');
+      a.say({ t: 'call.join', roomId: 'r' });
+      b.say({ t: 'call.join', roomId: 'r' });
+      engine = [lk('u1:web', { mic: true })];
+      b.close();
+      await vi.advanceTimersByTimeAsync(25_000);
+      expect((hub as any).calls.get('r').participants.has('u2')).toBe(false);
+      expect((hub as any).calls.has('r')).toBe(true);
     } finally {
       vi.useRealTimers();
     }

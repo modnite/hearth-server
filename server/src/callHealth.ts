@@ -79,6 +79,8 @@ export interface HealthConfig {
   backoffResetMs: number;
   /** In the call list but absent from the media engine this long: a ghost seat. */
   ghostMs: number;
+  /** The same for a seat whose device has no socket either: nothing says it is coming back. */
+  socketlessGhostMs: number;
   /** No socket and no report for this long: release the seat. */
   watchdogMs: number;
 }
@@ -88,6 +90,7 @@ export const DEFAULT_HEALTH_CONFIG: HealthConfig = {
   cooldownMs: 30_000,
   backoffResetMs: 10 * 60_000,
   ghostMs: 45_000,
+  socketlessGhostMs: 15_000,
   watchdogMs: 90_000,
 };
 
@@ -172,11 +175,15 @@ export class CallHealthMonitor {
     const now = this.now();
     const out: Decision = { corrections: [], releases: [], checked: lk !== null };
 
-    // Watchdog first: independent of the media engine being reachable.
+    // Watchdog first: independent of the media engine being reachable. A device
+    // the media engine still holds is in the call whatever its socket does (an
+    // app whose signalling dropped while its media kept flowing): never release
+    // it, or the seat flickers out and back while the person is plainly heard.
     const released = new Set<string>();
+    const inMedia = new Set((lk ?? []).map((p) => p.identity));
     for (const s of seats) {
       const lastActivity = Math.max(s.joinedAt, s.state?.reportAt ?? 0);
-      if (!s.hasSocket && now - lastActivity >= this.cfg.watchdogMs) {
+      if (!s.hasSocket && !inMedia.has(s.identity) && now - lastActivity >= this.cfg.watchdogMs) {
         out.releases.push({ userId: s.userId, device: s.device, identity: s.identity, reason: 'watchdog' });
         released.add(s.identity);
       }
@@ -203,7 +210,8 @@ export class CallHealthMonitor {
         t.mismatch = {};
         t.missingSince ??= now;
         const since = Math.max(t.missingSince, s.joinedAt);
-        if (now - since >= this.cfg.ghostMs) {
+        const grace = s.hasSocket ? this.cfg.ghostMs : Math.min(this.cfg.ghostMs, this.cfg.socketlessGhostMs ?? this.cfg.ghostMs);
+        if (now - since >= grace) {
           out.releases.push({ userId: s.userId, device: s.device, identity: s.identity, reason: 'ghost' });
         }
         continue;

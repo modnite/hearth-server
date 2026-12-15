@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.2 (15 Dec 2026)
+- Calls: a dropped WebSocket no longer takes a device out of a call while its media is still connected. The seat is kept for 20 s and then for as long as LiveKit holds the device, so a Wi-Fi blip, a sleeping laptop or a server update does not drop people from the call list or end the call under them.
+- Calls: the health check seats any member LiveKit holds in the call's media room that the list lost, and `call.state` from a member's device seats it again. Apps that never send `call.join`, and calls after a server restart, stay correct.
+- Calls: the seat watchdog never releases a device LiveKit still holds; a device with no socket that LiveKit has also lost is released after 15 s instead of 45 s.
+- Calls: `call.end` (end for everyone) also closes the LiveKit room, so an app that missed the frame is disconnected instead of staying alone in a call that no longer exists.
+- Calls: a ringing call is no longer ended by the health check before anyone has joined it.
+
 ## 1.2.1 (1 Nov 2026)
 - A mirror of a server that has no admin flags (an older Hearth main server) makes its oldest account an administrator after copying, so the panel can still be used.
 - The mirror code takes what it needs from the server around it through one small file, so the same code runs on servers without the admin panel.

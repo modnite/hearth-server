@@ -15,6 +15,7 @@ import {
   parseHealth,
   type Decision,
   type LiveKitProbe,
+  type LkParticipant,
   type SeatInput,
 } from './callHealth.js';
 
@@ -62,6 +63,8 @@ interface ActiveCall {
 
 /** How long a call whose last participant's connection dropped waits for them before it ends. */
 const EMPTY_CALL_GRACE_MS = 20_000;
+/** How long a device whose socket dropped keeps its call seat before the media engine is asked about it. */
+const SEAT_GRACE_MS = 20_000;
 
 type Frame = Record<string, unknown> & { t: string };
 
@@ -299,7 +302,11 @@ export class Hub {
     // This browser install is gone (its last socket closed): take just this
     // device out of any call. Other devices of the same user stay in.
     const stillHere = set ? [...set].some((ws) => this.clients.get(ws)?.device === state.device) : false;
-    if (!stillHere) this.leaveDevice(state.userId, state.device);
+    // A dropped socket is not a hang-up: signalling and media are separate
+    // connections, and a Wi-Fi blip, a sleeping laptop, a server deploy or a
+    // phone switching networks drops the first while LiveKit keeps the second
+    // (or resumes it). Decide later, from what the media engine says.
+    if (!stillHere) this.deferLeave(state.userId, state.device);
     if (set && set.size === 0) {
       // Keep the (now empty) socket set during a grace window, so a quick
       // reconnect — a phone waking up, a proxy blip — is invisible to
@@ -315,7 +322,62 @@ export class Hub {
         this.broadcastPresence(state.userId);
       }, OFFLINE_GRACE_MS);
       this.offlineTimers.set(state.userId, timer);
-      this.leaveAllCalls(state.userId);
+    }
+  }
+
+  /** Pending seat checks after a device's last socket closed, by `userId:device`. */
+  private seatTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  /**
+   * After a grace, take a device out of its calls only if it did not reconnect
+   * and the media engine does not hold it either. A device that is still in
+   * the media room stays seated (the health check releases it if it vanishes).
+   */
+  private deferLeave(userId: string, device: string): void {
+    const key = callIdentity(userId, device);
+    const existing = this.seatTimers.get(key);
+    if (existing) clearTimeout(existing);
+    this.seatTimers.set(
+      key,
+      setTimeout(() => {
+        this.seatTimers.delete(key);
+        void this.settleDroppedDevice(userId, device);
+      }, SEAT_GRACE_MS),
+    );
+  }
+
+  private async settleDroppedDevice(userId: string, device: string): Promise<void> {
+    if (this.hasSocket(userId, device)) return;
+    const identity = callIdentity(userId, device);
+    for (const [roomId, call] of [...this.calls]) {
+      const seated = call.devices.get(userId)?.has(device) ?? false;
+      if (seated) {
+        if (this.bridgeSeats.has(`${roomId}|${identity}`)) continue;
+        let present: boolean | null;
+        try {
+          const people = await this.probe.inspectRoom(mediaRoomName(roomId));
+          present = people === null ? null : people.some((p) => p.identity === identity);
+        } catch {
+          present = null;
+        }
+        // Still in the media room, or the media engine cannot be asked: keep the seat.
+        if (present !== false) continue;
+        if (this.calls.get(roomId) !== call || this.hasSocket(userId, device)) continue;
+        if (!call.devices.get(userId)?.has(device)) continue;
+        this.removeDevice(call, userId, device);
+        this.monitor.forgetSeat(roomId, identity);
+        if (call.participants.size === 0) {
+          void this.endIfEmpty(roomId, call, 'connection dropped');
+          continue;
+        }
+        this.broadcastCall(roomId);
+      } else if (call.ringing && call.startedBy === userId && !this.byUser.get(userId)?.size) {
+        // The caller is gone for good (no socket on any device, not in the call): stop ringing the others.
+        if (call.participants.has(userId)) continue;
+        this.stopRinging(roomId, call);
+        if (call.participants.size === 0) void this.endIfEmpty(roomId, call, 'the caller went away');
+        else this.broadcastCall(roomId);
+      }
     }
   }
 
@@ -686,6 +748,10 @@ export class Hub {
     this.calls.delete(roomId);
     this.monitor.forgetRoom(roomId);
     this.toRoom(roomId, { t: 'call.end', roomId });
+    // "End for everyone": close the media room as well, so an app that missed
+    // call.end is disconnected by LiveKit instead of sitting alone in a call
+    // that no longer exists (and the next call in this chat starts clean).
+    if (userId) void Promise.resolve().then(() => media.endRoom(mediaRoomName(roomId))).catch(() => undefined);
   }
 
   private ensureCall(roomId: string, userId: string): ActiveCall {
@@ -717,7 +783,14 @@ export class Hub {
     frame: Record<string, unknown>,
   ): void {
     const call = this.calls.get(roomId);
-    if (!call || !call.participants.has(userId)) return;
+    if (!call || !isMember(roomId, userId)) return;
+    // A device reporting its media state is in the call. If its seat was lost
+    // (a dropped socket, a server restart), this is how it comes back.
+    if (!call.devices.get(userId)?.has(device)) {
+      this.addDevice(call, userId, device);
+      call.everJoined = true;
+      this.answerRing(roomId, call, userId);
+    }
     const mic = Boolean(frame.mic);
     const cam = Boolean(frame.cam);
     call.states.set(userId, device, {
@@ -748,7 +821,7 @@ export class Hub {
     this.healthBusy = true;
     try {
       for (const [roomId, call] of [...this.calls]) {
-        if (call.participants.size === 0) continue;
+        // Calls with nobody seated are probed too: the media engine may hold people the list lost.
         const seats: SeatInput[] = [];
         for (const [userId, devices] of call.devices) {
           for (const device of devices) {
@@ -772,6 +845,7 @@ export class Hub {
         }
         // The call may have changed while we waited on the media engine.
         if (this.calls.get(roomId) !== call) continue;
+        if (lk) this.adoptMediaSeats(roomId, call, lk);
         // A resumed client can report healthy media or reconnect during the
         // probe. Never overwrite that newer report with an older snapshot, or
         // release a seat whose connection recovered while the request waited.
@@ -788,14 +862,40 @@ export class Hub {
     }
   }
 
+  /**
+   * Whoever the media engine holds is in the call. Seat any member device it
+   * has that the call list lost (a socket that dropped and came back, a server
+   * restart, a client that never sent call.join), so the list, the ring and
+   * the end-of-call rules follow what people actually hear.
+   */
+  private adoptMediaSeats(roomId: string, call: ActiveCall, lk: LkParticipant[]): void {
+    let changed = false;
+    for (const p of lk) {
+      const at = p.identity.indexOf(':');
+      if (at <= 0) continue;
+      const userId = p.identity.slice(0, at);
+      const device = p.identity.slice(at + 1);
+      if (!device || call.devices.get(userId)?.has(device)) continue;
+      if (!isMember(roomId, userId)) continue;
+      this.addDevice(call, userId, device);
+      call.everJoined = true;
+      this.answerRing(roomId, call, userId);
+      this.log.info({ roomId, identity: p.identity }, 'call health: seated a device found in the media room');
+      changed = true;
+    }
+    if (changed) this.broadcastCall(roomId);
+  }
+
   private async applyDecision(roomId: string, call: ActiveCall, d: Decision): Promise<void> {
     let changed = false;
+    let released = false;
     for (const r of d.releases) {
       if (!call.devices.get(r.userId)?.has(r.device)) continue;
       this.log.debug({ roomId, identity: r.identity, why: r.reason }, 'call health: releasing seat');
       this.removeDevice(call, r.userId, r.device);
       this.monitor.forgetSeat(roomId, r.identity);
       changed = true;
+      released = true;
     }
     for (const c of d.corrections) {
       const cur = call.states.get(c.userId, c.device);
@@ -816,7 +916,7 @@ export class Hub {
       changed = true;
     }
     if (!this.calls.has(roomId)) return;
-    if (call.participants.size === 0) {
+    if (released && call.participants.size === 0) {
       await this.endIfEmpty(roomId, call, 'media seats released');
       return;
     }
@@ -833,39 +933,6 @@ export class Hub {
       cancelNativeCall(roomId, memberIds(roomId));
       this.log.info({ roomId, startedBy: call.startedBy, participants: call.participants.size }, 'ringing stopped');
       this.toRoom(roomId, { t: 'call.ring.stop', roomId });
-    }
-  }
-
-  /** One browser install went away: retract only that device's call seats. */
-  private leaveDevice(userId: string, device: string): void {
-    for (const [roomId, call] of [...this.calls]) {
-      if (!call.participants.has(userId)) continue;
-      this.removeDevice(call, userId, device);
-      if (call.participants.size === 0) {
-        // The connection dropped (not a Leave press): give a reload or a blip a moment to come back.
-        this.endCallAfterGrace(roomId, call);
-      }
-      this.broadcastCall(roomId);
-    }
-  }
-
-  /** Clean up everything an offline user was part of (their last socket went). */
-  private leaveAllCalls(userId: string): void {
-    for (const [roomId, call] of [...this.calls]) {
-      if (call.participants.has(userId)) {
-        call.participants.delete(userId);
-        call.devices.delete(userId);
-        call.states.deleteUser(userId);
-        for (const key of [...call.joinedAt.keys()]) if (stateBelongsTo(key, userId)) call.joinedAt.delete(key);
-        // The last person's connection dropped: a reload or a network blip gets a short
-        // grace to come back before the empty call ends for everyone.
-        if (call.participants.size === 0) {
-          this.endCallAfterGrace(roomId, call);
-          continue;
-        }
-      }
-      if (call.startedBy === userId) this.stopRinging(roomId, call);
-      this.broadcastCall(roomId);
     }
   }
 
