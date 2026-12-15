@@ -196,7 +196,7 @@ export function registerAdmin(app: FastifyInstance, deps: AdminDeps): void {
     const id = nanoid();
     db.prepare(
       `INSERT INTO users (id, username, display_name, password_hash, avatar_color, status, status_message, created_at, is_admin)
-       VALUES (?, ?, ?, ?, ?, 'online', '', ?, 1)`,
+       VALUES (?, ?, ?, ?, ?, 'offline', '', ?, 1)`,
     ).run(id, name, typeof displayName === 'string' && displayName.trim() ? displayName.trim().slice(0, 60) : name, hashPassword(password), colorFor(id), now());
     friendCodeOf(id);
     audit(name, 'setup', 'created the first administrator');

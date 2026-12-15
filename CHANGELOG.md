@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.3 (15 Dec 2026)
+- Presence: a new account starts offline instead of online, so a contact who has never signed in no longer shows as available.
+- Presence: everyone is marked offline when the server starts, so people who were connected when the server crashed or was killed do not stay online. Connecting restores each person's chosen status as before.
+
 ## 1.2.2 (15 Dec 2026)
 - Calls: a dropped WebSocket no longer takes a device out of a call while its media is still connected. The seat is kept for 20 s and then for as long as LiveKit holds the device, so a Wi-Fi blip, a sleeping laptop or a server update does not drop people from the call list or end the call under them.
 - Calls: the health check seats any member LiveKit holds in the call's media room that the list lost, and `call.state` from a member's device seats it again. Apps that never send `call.join`, and calls after a server restart, stay correct.

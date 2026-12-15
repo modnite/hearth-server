@@ -254,7 +254,7 @@ export function registerRoutes(app: FastifyInstance): void {
     const id = nanoid();
     db.prepare(
       `INSERT INTO users (id, username, display_name, password_hash, avatar_color, status, status_message, created_at)
-       VALUES (?, ?, ?, ?, ?, 'online', '', ?)`,
+       VALUES (?, ?, ?, ?, ?, 'offline', '', ?)`,
     ).run(id, username, displayName || username, hashPassword(password), colorFor(id), now());
     friendCodeOf(id);
     if (inv) {
