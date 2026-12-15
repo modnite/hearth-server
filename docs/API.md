@@ -91,13 +91,14 @@ Frames are JSON objects with a type in `t`.
 | `{ "t": "nudge", "roomId" }` | a nudge (rate limited) |
 | `{ "t": "presence.set", "status": "online\|away\|busy\|invisible", "statusMessage" }` | your status |
 | `{ "t": "presence.visibility", "visible": false }` | whether this device is on screen (the server only sends push notifications when no device is) |
+| `{ "t": "ping" }` | app-level keepalive; the server answers `{ "t": "pong" }` (for clients whose WebSocket library hides protocol pings) |
 | `call.start`, `call.join`, `call.leave`, `call.accept`, `call.decline`, `call.end` with `roomId`, and `call.state` | call signalling (section 6) |
 
 **You receive** (the ones listed here; ignore types you do not know)
 
-`message`, `message.updated`, `message.deleted`, `pins`, `read`, `typing`, `nudge`, `presence`, `room.updated`, `room.removed`, `room.event`, `contacts.changed`, `call.ring.stop`, `call.accepted`, `call.declined`, `call.end`, and call state frames.
+`message`, `message.updated`, `message.deleted`, `pins`, `read`, `typing`, `nudge`, `presence`, `room.updated`, `room.removed`, `room.event`, `contacts.changed`, `call.ring.stop`, `call.accepted`, `call.declined`, `call.end`, `pong`, and call state frames.
 
-The server pings; reply to pings (any WebSocket library does) or it drops you. After a drop, reconnect with back-off and re-fetch what you missed with `GET /api/rooms/:id/messages`. A person counts as offline about 20 seconds after their last socket closes.
+The server pings; reply to pings (any WebSocket library does) or it drops you. If your library hides protocol pings from you, send `ping` every 25 seconds and treat a channel with no frame for 75 seconds as dead. After a drop, reconnect with back-off and re-fetch what you missed with `GET /api/rooms/:id/messages`. A person counts as offline about 20 seconds after their last socket closes.
 
 ## 6. Calls
 
