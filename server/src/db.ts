@@ -220,6 +220,10 @@ if (!hasColumn('users', 'wallpaper')) {
 if (!hasColumn('users', 'status_preset')) {
   db.exec("ALTER TABLE users ADD COLUMN status_preset TEXT NOT NULL DEFAULT 'online'");
 }
+// Presence lives in memory: when the server starts nobody is connected yet. A crash or a kill leaves
+// whoever was connected marked online, and accounts used to be created as online although they never
+// connected. Everyone starts offline; connecting marks them with their chosen status.
+db.exec("UPDATE users SET status = 'offline' WHERE status <> 'offline'");
 if (!hasColumn('attachments', 'encrypted')) {
   db.exec('ALTER TABLE attachments ADD COLUMN encrypted INTEGER NOT NULL DEFAULT 0');
 }
