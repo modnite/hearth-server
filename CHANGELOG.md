@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.2.4 (15 Dec 2026)
+- Real-time channel: the server answers an app-level `{"t":"ping"}` with `{"t":"pong"}`. .NET apps never see protocol pings, so a quiet Hearth Live Messenger dropped its channel every 75 s and showed "Reconnecting to the server..."; they now ping and see the reply.
+
 ## 1.2.3 (15 Dec 2026)
 - Presence: a new account starts offline instead of online, so a contact who has never signed in no longer shows as available.
 - Presence: everyone is marked offline when the server starts, so people who were connected when the server crashed or was killed do not stay online. Connecting restores each person's chosen status as before.

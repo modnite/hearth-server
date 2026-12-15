@@ -486,6 +486,14 @@ export class Hub {
         state.visible = frame.visible !== false;
         break;
       }
+      case 'ping': {
+        // An app-level keepalive. Protocol pings never reach the application in
+        // some WebSocket libraries (.NET's ClientWebSocket answers them inside the
+        // socket), so a quiet client could not tell a live channel from a dead one
+        // and dropped it every 75 s. Answering here gives it a frame it can see.
+        this.send(state.ws, { t: 'pong' });
+        break;
+      }
     }
   }
 
