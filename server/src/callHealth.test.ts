@@ -217,10 +217,22 @@ describe('watchdog', () => {
         state: { mic: true, cam: false, screen: false, reportAt: now() - 95_000 },
       }),
     ];
-    expect(m.evaluate('r', s, [lkp('u1:web', { mic: true })]).releases[0]).toMatchObject({
+    expect(m.evaluate('r', s, [lkp('u2:web', { mic: true })]).releases[0]).toMatchObject({
       identity: 'u1:web',
       reason: 'watchdog',
     });
+  });
+
+  it('keeps a socketless device the media engine still holds (its media is flowing)', () => {
+    const { m, now } = setup();
+    const s = [
+      seat({
+        hasSocket: false,
+        joinedAt: now() - 100_000,
+        state: { mic: true, cam: false, screen: false, reportAt: now() - 95_000 },
+      }),
+    ];
+    expect(m.evaluate('r', s, [lkp('u1:web', { mic: true })]).releases).toEqual([]);
   });
 
   it('keeps a socketless device that reported recently', () => {

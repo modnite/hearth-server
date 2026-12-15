@@ -105,7 +105,14 @@ Calls use LiveKit. `features.calls` says whether the server has it.
 
 1. Signal over the WebSocket: `call.start` rings the other members; `call.join`, `call.accept`, `call.decline`, `call.leave`, `call.end`.
 2. Get media access with `POST /api/rooms/:id/call/token` `{ "device"? }`. The answer is `{ "url", "token", "room" }`: connect any LiveKit client SDK to `url` with `token`.
-3. Report your mic and camera state with `call.state` so others see it.
+3. Report your mic and camera state with `call.state` so others see it. Send it on every change and every 10 s while in the call: a `call.state` from a member's device also seats that device in the call again if its seat was lost.
+
+Rules that keep calls up:
+
+- Use the same `device` for the token as for `/ws?device=`. The server matches the LiveKit identity (`userId:device`) to the socket to know who is in the call; a different name makes the device look absent from the media room.
+- A dropped WebSocket is not a hang-up. The device keeps its seat for 20 s, and after that for as long as LiveKit still holds its identity. Anyone LiveKit holds in the call's media room is seated by the server's health check (every 10 s), even if it never sent `call.join`.
+- A seat is released when its device has no socket and LiveKit has not had it for 15 s (45 s while it still has a socket and may be connecting). A call ends when its last seat goes and the media room is empty, or at once with `call.end`, which also closes the media room so every client is disconnected.
+- After LiveKit could not resume a connection, join again (a fresh token is fine; the identity is the same). Treat a disconnect for a duplicate identity as "this device joined elsewhere" and do not rejoin, or two copies will keep replacing each other.
 
 ## 7. Notifications for apps that are not running
 
