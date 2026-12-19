@@ -11,7 +11,9 @@ import type Database from 'better-sqlite3';
  */
 
 /** Folders of DATA_DIR that hold people's files. Everything else in DATA_DIR is local to a server. */
-export const FILE_ROOTS = ['uploads', 'backups'] as const;
+export const FILE_ROOTS = ['uploads', 'backups', 'stickers'] as const;
+/** Made again on demand from the files beside them, so not worth copying. */
+const SKIP_DIRS = new Set(['stickers/thumbs']);
 
 export interface RemoteFile {
   /** Path inside DATA_DIR, with forward slashes. */
@@ -93,8 +95,8 @@ export function listFiles(dataDir: string): RemoteFile[] {
     for (const e of entries) {
       const r = `${rel}/${e.name}`;
       if (e.isDirectory()) {
-        if (depth < 6) walk(path.join(dir, e.name), r, depth + 1);
-      } else if (e.isFile() && !e.name.endsWith('.part')) {
+        if (depth < 6 && !SKIP_DIRS.has(r)) walk(path.join(dir, e.name), r, depth + 1);
+      } else if (e.isFile() && !e.name.endsWith('.part') && !e.name.endsWith('.tmp')) {
         try {
           const st = fs.statSync(path.join(dir, e.name));
           out.push({ p: r, s: st.size, m: Math.round(st.mtimeMs) });

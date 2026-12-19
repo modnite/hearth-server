@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.1 (19 Dec 2026)
+- Mirrors copy sticker pictures too (not their thumbnails, which are made again on demand), so a mirror that takes over shows every pack.
+
 ## 1.3.0 (19 Dec 2026)
 - Stickers on the server: packs are stored and served here (converted to WebP of at most 512 px, animation kept, thumbnails made on demand), and each account keeps its installed packs, their order, favourites, recently sent and its own stickers, synced to every device with a `stickers.changed` frame. Sending a sticker posts an ordinary `sticker-<id>.webp` attachment, so existing apps show it. See docs/API.md, section 9b.
 - Administrators add packs through `/api/admin/stickers/*` or `node dist/stickerCli.js import <folder>` in the container.
