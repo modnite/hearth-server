@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
-import { applySnapshot, diffFiles, exportSnapshot, safePath } from './mirrorSync.js';
+import { applySnapshot, diffFiles, exportSnapshot, listFiles, safePath } from './mirrorSync.js';
 
 const dirs: string[] = [];
 const opened: Database.Database[] = [];
@@ -76,5 +76,15 @@ describe('copying files', () => {
     expect(safePath(base, 'uploads/x.png')).toBe(path.join(base, 'uploads', 'x.png'));
     expect(safePath(base, 'backups/u1/file.bin')).toBe(path.join(base, 'backups', 'u1', 'file.bin'));
     for (const bad of ['../etc/passwd', 'uploads/../../x', 'config.json', 'uploads', 'uploads//x', '/uploads/x', 'uploads\\x', 'mirror.json']) expect(safePath(base, bad)).toBeNull();
+  });
+
+  it('copies sticker pictures but not their thumbnails or half-written files', () => {
+    const base = tmp();
+    for (const f of ['uploads/a.png', 'stickers/abc.webp', 'stickers/thumbs/abc-160.webp', 'stickers/x.webp.12.tmp', 'secret.db']) {
+      fs.mkdirSync(path.dirname(path.join(base, f)), { recursive: true });
+      fs.writeFileSync(path.join(base, f), 'x');
+    }
+    expect(listFiles(base).map((f) => f.p).sort()).toEqual(['stickers/abc.webp', 'uploads/a.png']);
+    expect(safePath(base, 'stickers/abc.webp')).toBe(path.join(base, 'stickers', 'abc.webp'));
   });
 });
