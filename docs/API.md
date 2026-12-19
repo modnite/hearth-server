@@ -176,6 +176,13 @@ Sticker packs live on the server, and so does each person's picker: installed pa
 
 Administrators manage packs with `GET /api/admin/stickers/packs`, `POST /api/admin/stickers/packs` (`{ id, title, author, licence, source, isDefault, hidden, position }`, creates or updates), `POST /api/admin/stickers/packs/:id/stickers` (multipart `file`, `emoji`, `keywords`), `DELETE /api/admin/stickers/packs/:id/stickers/:sid` and `DELETE /api/admin/stickers/packs/:id`. Whole folders are imported where the server runs: `node dist/stickerCli.js import <folder>... [--default]`, with a `pack.json` (`{ id, title, author, licence, source, default, stickers: [{ file, emoji, keywords }] }`) beside the pictures; `list`, `set <pack> default|optional|hidden|shown` and `remove <pack>` do the rest.
 
+## 9c. GIF and sticker search
+
+Apps never hold a key. `GET /api/gifs/status` answers `{ enabled, provider, placeholder }`: `provider` is `klipy` when an administrator set a Klipy key (then the search box must read `placeholder`, "Search KLIPY"), `web` when it falls back to the stack's own SearXNG, `none` when both are off.
+
+- `GET /api/gifs/search?q=&kind=gif|sticker&page=&locale=` and `GET /api/gifs/trending?kind=&page=` answer `{ items: [{ id, title, preview: { url, width, height }, full: { url, width, height, mime } }], page, hasNext }`. Only https pictures. 503 when search is off, 429 past 90 a minute, 502 when the provider does not answer. Answers are cached for ten minutes.
+- Apps load `preview` for the grid and send `full` as an ordinary attachment.
+
 ## 10. Errors
 
 Errors are JSON, `{ "error": "plain words a person can read" }`, with a fitting status: `400` bad input, `401` not signed in, `403` not allowed, `404`, `409` conflict, `413`, `429` slow down (`retry-after` in seconds), `507` out of space. Show the message as it is.

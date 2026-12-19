@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import Fastify, { type FastifyInstance } from 'fastify';
 import multipart from '@fastify/multipart';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { registerStickers, StickerStore, type StickerRow } from './stickers.js';
+import { registerStickers, StickerStore, UploadLimiter, type StickerRow } from './stickers.js';
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'stickers-'));
 afterAll(() => fs.rmSync(dataDir, { recursive: true, force: true }));
@@ -44,6 +44,8 @@ describe('stickers', () => {
     store.upsertPack({ id: 'big', title: 'Big' });
     const s = await store.addSticker(await png(2048, 1024), { packId: 'big' });
     expect([s.width, s.height]).toEqual([512, 256]);
+    const small = await store.addSticker(await png(256, 256), { packId: 'big' });
+    expect(small.width).toBe(256);
     const meta = await sharp(store.filePath(s.id)).metadata();
     expect(meta.format).toBe('webp');
     expect(s.animated).toBe(0);
@@ -54,6 +56,23 @@ describe('stickers', () => {
     const meta = await sharp(store.filePath(s.id), { animated: true }).metadata();
     expect(meta.pages ?? 1).toBeGreaterThanOrEqual(1);
     expect(s.width).toBeLessThanOrEqual(512);
+  });
+
+  it('refuses SVG from uploads, tiny pictures and decompression bombs', async () => {
+    const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100"/></svg>');
+    await expect(store.addSticker(svg, { ownerId: 'bob' })).rejects.toThrow(/pictures only/);
+    expect((await store.addSticker(svg, { packId: null, ownerId: 'bob', allowSvg: true })).width).toBe(100);
+    await expect(store.addSticker(await png(8, 8), { ownerId: 'bob' })).rejects.toThrow(/too small/);
+    const bomb = await sharp({ create: { width: 6000, height: 6000, channels: 3, background: '#000' } }).png({ compressionLevel: 9 }).toBuffer();
+    await expect(store.addSticker(bomb, { ownerId: 'bob' })).rejects.toThrow();
+  });
+
+  it('limits uploads per person', () => {
+    let t = 0;
+    const l = new UploadLimiter(2, 1000, () => t);
+    expect([l.allow('a'), l.allow('a'), l.allow('a'), l.allow('b')]).toEqual([true, true, false, true]);
+    t = 1001;
+    expect(l.allow('a')).toBe(true);
   });
 
   it('refuses something that is not a picture', async () => {
@@ -176,6 +195,22 @@ describe('sticker routes', () => {
     expect(inst.json().rev).toBe(2);
     const cat = await app.inject({ url: '/api/stickers/packs', headers: { 'x-user': 'bob' } });
     expect(cat.json().packs.map((p: { installed: boolean }) => p.installed)).toEqual([true, true]);
+  });
+
+  it('remembers Signal packs and favourites by id and key only', async () => {
+    const id = 'a'.repeat(32);
+    const key = 'b'.repeat(64);
+    const h = { 'x-user': 'bob' };
+    expect((await app.inject({ method: 'PUT', url: `/api/stickers/me/signal/${id}`, headers: h, payload: { key: 'nope' } })).statusCode).toBe(400);
+    expect((await app.inject({ method: 'PUT', url: `/api/stickers/me/signal/${id}`, headers: h, payload: { key, title: 'Cats' } })).statusCode).toBe(200);
+    expect((await app.inject({ method: 'PUT', url: `/api/stickers/me/signal/${id}/favourites/3`, headers: h, payload: { key, emoji: '🐱' } })).statusCode).toBe(200);
+    const me = store.me('bob');
+    expect(me.signalPacks).toEqual([{ id, key, title: 'Cats' }]);
+    expect(me.signalFavourites).toEqual([{ packId: id, key, stickerId: 3, emoji: '🐱' }]);
+    await app.inject({ method: 'DELETE', url: `/api/stickers/me/signal/${id}/favourites/3`, headers: h });
+    await app.inject({ method: 'DELETE', url: `/api/stickers/me/signal/${id}`, headers: h });
+    expect(store.me('bob').signalPacks).toEqual([]);
+    expect(store.me('bob').signalFavourites).toEqual([]);
   });
 
   it('sends a sticker and records it as recent', async () => {

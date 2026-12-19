@@ -50,6 +50,8 @@ export const SETTINGS: SettingDef[] = [
 
   { key: 'vapidPublic', env: 'VAPID_PUBLIC_KEY', group: 'Notifications', label: 'Web push public key', help: 'For browser and PWA notifications. Generate a pair once with `npm run vapid`.', type: 'text', default: '', live: false },
   { key: 'vapidPrivate', env: 'VAPID_PRIVATE_KEY', group: 'Notifications', label: 'Web push private key', help: 'The matching private key.', type: 'secret', default: '', live: false },
+  { key: 'klipyKey', env: 'KLIPY_API_KEY', group: 'Features', label: 'Klipy API key', help: 'Free key from klipy.com. The server searches GIFs and stickers with it for every app, so nobody needs a key of their own. Empty turns that search off.', type: 'secret', default: '', live: true },
+  { key: 'searxUrl', env: 'SEARXNG_URL', group: 'Features', label: 'SearXNG address', help: 'The stack\'s own SearXNG, used for GIF search when there is no Klipy key. Empty turns that off.', type: 'text', default: '', live: true },
   { key: 'vapidSubject', env: 'VAPID_SUBJECT', group: 'Notifications', label: 'Web push contact', help: 'A mailto: or https: address push services can reach you at.', type: 'text', default: '', live: false },
 ];
 

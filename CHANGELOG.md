@@ -4,6 +4,9 @@
 - Stickers on the server: packs are stored and served here (converted to WebP of at most 512 px, animation kept, thumbnails made on demand), and each account keeps its installed packs, their order, favourites, recently sent and its own stickers, synced to every device with a `stickers.changed` frame. Sending a sticker posts an ordinary `sticker-<id>.webp` attachment, so existing apps show it. See docs/API.md, section 9b.
 - Administrators add packs through `/api/admin/stickers/*` or `node dist/stickerCli.js import <folder>` in the container.
 - A push for a sticker says "sent a sticker".
+- Imports are hardened: every picture is decoded and re-encoded by the server, SVG is refused over HTTP, sizes, frames and pixels are capped, folders with links are refused, uploads are rate limited, and admin calls must come from the panel's own origin.
+- Signal sticker packs can be followed by reference (`/api/stickers/me/signal/*`); the art stays on Signal's servers.
+- GIF and sticker search goes through the server (`/api/gifs/*`), so no app needs a key: with a Klipy key set in the panel it uses Klipy, otherwise the stack's own SearXNG (a new internal `searxng` service in compose.yml, reachable only by the Hearth server).
 
 ## 1.2.5 (19 Dec 2026)
 - Backups kept on the server: an upload measures the person's backup folder once instead of rescanning it for every 64 KB chunk. Ember now keeps each picture and file of a backup as its own file here, and the per-chunk rescan made those uploads crawl and blocked the server while it ran.

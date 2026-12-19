@@ -44,6 +44,7 @@ import { pushToUser } from './push.js';
 import { hub } from './realtime.js';
 import { registerServerBackups } from './serverBackups.js';
 import { registerStickers, StickerStore } from './stickers.js';
+import { registerGifs } from './gifs.js';
 import { isArchived, setArchived, blockedEitherWay, dmBlocked, findUser, friendCodeOf, registerSocial, USERNAME_RULE, usernameFree, validUsername } from './social.js';
 import { acceptContact, canSee, connectViaInvite, contactIds, pendingFor, removeContact, requestContact, visibleUserIds } from './contacts.js';
 import { registerNativeNotificationRoutes } from './nativeNotifications.js';
@@ -685,6 +686,8 @@ export function registerRoutes(app: FastifyInstance): void {
   });
 
   registerServerBackups(app, { requireUser, dataDir: env.DATA_DIR });
+
+  registerGifs(app, { requireUser, key: () => cfg('klipyKey'), searx: () => cfg('searxUrl') });
 
   registerStickers(app, {
     store: new StickerStore(db, env.DATA_DIR),

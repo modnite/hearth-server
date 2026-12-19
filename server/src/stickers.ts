@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { nanoid } from 'nanoid';
-import sharp from 'sharp';
+import sharp, { type Metadata } from 'sharp';
 import type Database from 'better-sqlite3';
 
 /**
@@ -20,6 +20,10 @@ const MAX_STICKER_BYTES = 2 * 1024 * 1024;
 const MAX_MINE = 300;
 const MAX_RECENTS = 32;
 export const PACK_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
+const SIGNAL_ID = /^[0-9a-f]{32}$/;
+const SIGNAL_KEY = /^[0-9a-f]{64}$/;
+const MAX_SIGNAL_PACKS = 200;
+const MAX_SIGNAL_FAVOURITES = 500;
 
 export function migrateStickers(db: Database.Database): void {
   db.exec(`
@@ -71,6 +75,26 @@ CREATE TABLE IF NOT EXISTS user_sticker_recents (
   used_at    INTEGER NOT NULL,
   PRIMARY KEY (user_id, sticker_id)
 );
+-- Signal packs by reference: only the public pack id and key, so the apps fetch the stickers from Signal as before. Nothing of
+-- them is stored here.
+CREATE TABLE IF NOT EXISTS user_signal_packs (
+  user_id  TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  pack_id  TEXT NOT NULL,
+  pack_key TEXT NOT NULL,
+  title    TEXT NOT NULL DEFAULT '',
+  position INTEGER NOT NULL DEFAULT 0,
+  added_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, pack_id)
+);
+CREATE TABLE IF NOT EXISTS user_signal_favourites (
+  user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  pack_id    TEXT NOT NULL,
+  pack_key   TEXT NOT NULL,
+  sticker    INTEGER NOT NULL,
+  emoji      TEXT NOT NULL DEFAULT '',
+  added_at   INTEGER NOT NULL,
+  PRIMARY KEY (user_id, pack_id, sticker)
+);
 CREATE TABLE IF NOT EXISTS user_sticker_rev (
   user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   rev     INTEGER NOT NULL DEFAULT 0
@@ -119,6 +143,35 @@ export function stickerView(s: StickerRow) {
     url: `/api/stickers/files/${s.id}`,
     thumb: `/api/stickers/files/${s.id}?size=160`,
   };
+}
+
+// What a picture may be before it is converted. Everything that arrives is decoded and re-encoded as WebP, so no uploaded byte is
+// ever served as it came. SVG (scriptable, can point at other files) is only read from an administrator's own folder on the server.
+const RASTER_FORMATS = new Set(['png', 'webp', 'gif', 'jpeg', 'heif']);
+const MAX_INPUT_PIXELS = 4096 * 4096; // per frame; refuses decompression bombs before decoding
+const MAX_FRAMES = 300;
+const MAX_ANIMATED_PIXELS = 120_000_000; // all frames together
+
+export class StickerRejected extends Error {}
+
+/** Reads only the header, then refuses anything that is not a plain picture of a sane size. */
+export async function checkPicture(input: Buffer, allowSvg: boolean): Promise<Metadata> {
+  let meta: Metadata;
+  try {
+    // Only the header is read here (no pixels decoded), so no pixel limit yet: the checks below decide.
+    meta = await sharp(input, { animated: true, limitInputPixels: false }).metadata();
+  } catch {
+    throw new StickerRejected('that is not a picture');
+  }
+  const format = meta.format ?? '';
+  if (!(RASTER_FORMATS.has(format) || (allowSvg && format === 'svg'))) throw new StickerRejected(`pictures only (not ${format || 'this'})`);
+  const width = meta.width ?? 0;
+  const frameHeight = meta.pageHeight ?? meta.height ?? 0;
+  const pages = meta.pages ?? 1;
+  if (width < 16 || frameHeight < 16) throw new StickerRejected('too small');
+  if (width * frameHeight > MAX_INPUT_PIXELS) throw new StickerRejected('too large (at most 4096 x 4096)');
+  if (pages > MAX_FRAMES || width * frameHeight * pages > MAX_ANIMATED_PIXELS) throw new StickerRejected('too many frames');
+  return meta;
 }
 
 /** Everything about stickers that needs the database, separate from HTTP so tests and the CLI can use it. */
@@ -246,7 +299,51 @@ export class StickerStore {
       favourites: favourites.map(stickerView),
       recents: recents.map(stickerView),
       mine: mine.map(stickerView),
+      signalPacks: this.db
+        .prepare('SELECT pack_id AS id, pack_key AS key, title FROM user_signal_packs WHERE user_id = ? ORDER BY position, added_at')
+        .all(userId) as { id: string; key: string; title: string }[],
+      signalFavourites: this.db
+        .prepare(
+          'SELECT pack_id AS packId, pack_key AS key, sticker AS stickerId, emoji FROM user_signal_favourites WHERE user_id = ? ORDER BY added_at DESC',
+        )
+        .all(userId) as { packId: string; key: string; stickerId: number; emoji: string }[],
     };
+  }
+
+  /** Remembers (or forgets) a Signal pack for this person by its public id and key. */
+  signalPack(userId: string, id: string, key: string, title: string, on: boolean): 'ok' | 'bad' | 'full' {
+    if (!SIGNAL_ID.test(id) || (on && !SIGNAL_KEY.test(key))) return 'bad';
+    if (!on) {
+      this.db.prepare('DELETE FROM user_signal_packs WHERE user_id = ? AND pack_id = ?').run(userId, id);
+      return 'ok';
+    }
+    const n = (this.db.prepare('SELECT COUNT(*) AS n FROM user_signal_packs WHERE user_id = ?').get(userId) as { n: number }).n;
+    const exists = this.db.prepare('SELECT 1 FROM user_signal_packs WHERE user_id = ? AND pack_id = ?').get(userId, id);
+    if (!exists && n >= MAX_SIGNAL_PACKS) return 'full';
+    this.db
+      .prepare(
+        `INSERT INTO user_signal_packs (user_id, pack_id, pack_key, title, position, added_at) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(user_id, pack_id) DO UPDATE SET pack_key = excluded.pack_key, title = excluded.title`,
+      )
+      .run(userId, id, key, title.slice(0, 80), n, this.clock());
+    return 'ok';
+  }
+
+  signalFavourite(userId: string, id: string, key: string, sticker: number, emoji: string, on: boolean): 'ok' | 'bad' | 'full' {
+    if (!SIGNAL_ID.test(id) || !Number.isInteger(sticker) || sticker < 0 || sticker > 1000 || (on && !SIGNAL_KEY.test(key))) return 'bad';
+    if (!on) {
+      this.db.prepare('DELETE FROM user_signal_favourites WHERE user_id = ? AND pack_id = ? AND sticker = ?').run(userId, id, sticker);
+      return 'ok';
+    }
+    const n = (this.db.prepare('SELECT COUNT(*) AS n FROM user_signal_favourites WHERE user_id = ?').get(userId) as { n: number }).n;
+    if (n >= MAX_SIGNAL_FAVOURITES) return 'full';
+    this.db
+      .prepare(
+        `INSERT INTO user_signal_favourites (user_id, pack_id, pack_key, sticker, emoji, added_at) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(user_id, pack_id, sticker) DO UPDATE SET added_at = excluded.added_at`,
+      )
+      .run(userId, id, key, sticker, emoji.slice(0, 32), this.clock());
+    return 'ok';
   }
 
   /** May this person see (and send) this sticker? Pack stickers are open to everyone signed in; own stickers to their owner. */
@@ -330,12 +427,12 @@ export class StickerStore {
    */
   async addSticker(
     input: Buffer,
-    opts: { packId?: string | null; ownerId?: string | null; emoji?: string; keywords?: string; position?: number },
+    opts: { packId?: string | null; ownerId?: string | null; emoji?: string; keywords?: string; position?: number; allowSvg?: boolean },
   ): Promise<StickerRow> {
-    const meta = await sharp(input, { animated: true, limitInputPixels: 64_000_000 }).metadata();
+    const meta = await checkPicture(input, opts.allowSvg === true);
     const animated = (meta.pages ?? 1) > 1;
-    const webp = await sharp(input, { animated, limitInputPixels: 64_000_000 })
-      .resize(STICKER_SIZE, STICKER_SIZE, { fit: 'inside', withoutEnlargement: false })
+    const webp = await sharp(input, { animated, limitInputPixels: animated ? MAX_ANIMATED_PIXELS : MAX_INPUT_PIXELS, failOn: 'error' })
+      .resize(STICKER_SIZE, STICKER_SIZE, { fit: 'inside', withoutEnlargement: true })
       .webp({ quality: 82, effort: 5, ...(animated ? { loop: 0 } : {}) })
       .toBuffer({ resolveWithObject: true });
     const id = nanoid(14);
@@ -365,6 +462,8 @@ export class StickerStore {
         this.clock(),
       );
     if (opts.packId) this.touchPack(opts.packId);
+    // The grid's thumbnail now, not on the first person's first look (an animated one takes a moment to make).
+    await this.fileFor(id, 160).catch(() => undefined);
     return this.sticker(id)!;
   }
 
@@ -470,8 +569,10 @@ export class StickerStore {
     for (const [i, entry] of list.entries()) {
       const file = path.join(folder, path.basename(entry.file));
       try {
+        if (fs.lstatSync(file).isSymbolicLink() || fs.statSync(file).size > 16 * 1024 * 1024) throw new StickerRejected('not a plain file of at most 16 MB');
         await this.addSticker(fs.readFileSync(file), {
           packId: manifest.id,
+          allowSvg: true,
           emoji: entry.emoji,
           keywords: entry.keywords,
           position: i,
@@ -536,8 +637,27 @@ function sameOrigin(req: FastifyRequest): boolean {
   }
 }
 
+/** At most [max] uploads per person in [windowMs]: picture decoding is the costly part of this API. */
+export class UploadLimiter {
+  private hits = new Map<string, number[]>();
+  constructor(private max: number, private windowMs: number, private clock: () => number = Date.now) {}
+  allow(key: string): boolean {
+    const t = this.clock();
+    const recent = (this.hits.get(key) ?? []).filter((at) => t - at < this.windowMs);
+    if (recent.length >= this.max) {
+      this.hits.set(key, recent);
+      return false;
+    }
+    recent.push(t);
+    this.hits.set(key, recent);
+    return true;
+  }
+}
+
 export function registerStickers(app: FastifyInstance, deps: StickerDeps): void {
   const { store, requireUser, tell } = deps;
+  const mineLimit = new UploadLimiter(30, 10 * 60_000);
+  const adminLimit = new UploadLimiter(600, 10 * 60_000);
   const changed = (userId: string) => {
     const rev = store.bump(userId);
     tell(userId, { t: 'stickers.changed', rev });
@@ -647,6 +767,7 @@ export function registerStickers(app: FastifyInstance, deps: StickerDeps): void 
     const me = requireUser(req, reply);
     if (!me) return;
     if (store.mineCount(me.id) >= MAX_MINE) return reply.code(409).send({ error: `at most ${MAX_MINE} of your own stickers` });
+    if (!mineLimit.allow(me.id)) return reply.code(429).header('retry-after', '600').send({ error: 'too many stickers at once; try again later' });
     const data = await req.file({ limits: { fileSize: MAX_STICKER_BYTES } });
     if (!data) return reply.code(400).send({ error: 'no file' });
     const buf = await data.toBuffer().catch(() => null);
@@ -655,8 +776,8 @@ export function registerStickers(app: FastifyInstance, deps: StickerDeps): void 
     let s: StickerRow;
     try {
       s = await store.addSticker(buf, { ownerId: me.id, emoji });
-    } catch {
-      return reply.code(415).send({ error: 'that is not a picture' });
+    } catch (e) {
+      return reply.code(415).send({ error: e instanceof StickerRejected ? e.message : 'that is not a picture' });
     }
     store.favourite(me.id, s.id, true);
     return { sticker: stickerView(s), rev: changed(me.id) };
@@ -669,6 +790,37 @@ export function registerStickers(app: FastifyInstance, deps: StickerDeps): void 
     if (!s || s.owner_id !== me.id) return reply.code(404).send({ error: 'no such sticker' });
     store.removeSticker(s.id);
     return { rev: changed(me.id) };
+  });
+
+  // ---- Signal packs, by reference only
+
+  const signalAnswer = (reply: FastifyReply, userId: string, r: 'ok' | 'bad' | 'full') =>
+    r === 'ok' ? { rev: changed(userId) } : reply.code(r === 'bad' ? 400 : 409).send({ error: r === 'bad' ? 'not a Signal pack id and key' : 'that is the most there can be' });
+
+  app.put('/api/stickers/me/signal/:id', async (req, reply) => {
+    const me = requireUser(req, reply);
+    if (!me) return;
+    const b = (req.body ?? {}) as { key?: unknown; title?: unknown };
+    return signalAnswer(reply, me.id, store.signalPack(me.id, param(req, 'id'), String(b.key ?? ''), String(b.title ?? ''), true));
+  });
+
+  app.delete('/api/stickers/me/signal/:id', async (req, reply) => {
+    const me = requireUser(req, reply);
+    if (!me) return;
+    return signalAnswer(reply, me.id, store.signalPack(me.id, param(req, 'id'), '', '', false));
+  });
+
+  app.put('/api/stickers/me/signal/:id/favourites/:sticker', async (req, reply) => {
+    const me = requireUser(req, reply);
+    if (!me) return;
+    const b = (req.body ?? {}) as { key?: unknown; emoji?: unknown };
+    return signalAnswer(reply, me.id, store.signalFavourite(me.id, param(req, 'id'), String(b.key ?? ''), Number(param(req, 'sticker')), String(b.emoji ?? ''), true));
+  });
+
+  app.delete('/api/stickers/me/signal/:id/favourites/:sticker', async (req, reply) => {
+    const me = requireUser(req, reply);
+    if (!me) return;
+    return signalAnswer(reply, me.id, store.signalFavourite(me.id, param(req, 'id'), '', Number(param(req, 'sticker')), '', false));
   });
 
   // ---- sending
@@ -717,9 +869,11 @@ export function registerStickers(app: FastifyInstance, deps: StickerDeps): void 
   });
 
   app.post('/api/admin/stickers/packs/:id/stickers', async (req, reply) => {
-    if (!requireAdmin(req, reply)) return;
+    const admin = requireAdmin(req, reply);
+    if (!admin) return;
     const packId = param(req, 'id');
     if (!store.pack(packId)) return reply.code(404).send({ error: 'no such pack' });
+    if (!adminLimit.allow(admin.id)) return reply.code(429).send({ error: 'slow down' });
     const data = await req.file({ limits: { fileSize: 8 * 1024 * 1024 } });
     if (!data) return reply.code(400).send({ error: 'no file' });
     const buf = await data.toBuffer().catch(() => null);
@@ -732,8 +886,8 @@ export function registerStickers(app: FastifyInstance, deps: StickerDeps): void 
         keywords: String(fields?.keywords?.value ?? ''),
       });
       return { sticker: stickerView(s) };
-    } catch {
-      return reply.code(415).send({ error: 'that is not a picture' });
+    } catch (e) {
+      return reply.code(415).send({ error: e instanceof StickerRejected ? e.message : 'that is not a picture' });
     }
   });
 

@@ -43,6 +43,8 @@ services:
       HEARTH_SUPERVISED: "1"
       HEARTH_DOMAIN: ${HEARTH_DOMAIN:-localhost}
       LIVEKIT_INTERNAL_URL: http://host.docker.internal:7880
+      SEARXNG_URL: http://searxng:8080
+    networks: [default, search]
     volumes:
       - hearth_data:/data
       - hearth_shared:/shared:ro
@@ -63,6 +65,20 @@ services:
       - hearth_shared:/shared:ro
     depends_on:
       init: { condition: service_completed_successfully }
+
+  # GIF search with no API key: a private SearXNG that only the Hearth server can reach (no ports, its own network).
+  # A Klipy key in the admin panel takes over when set. `docker compose up -d hearth` alone runs without it.
+  searxng:
+    <<: *common
+    image: searxng/searxng:${SEARXNG_TAG:-latest}
+    networks: [search]
+    environment:
+      SEARXNG_BASE_URL: http://searxng:8080/
+      # It has no port and serves nobody but the Hearth server, so this protects nothing reachable.
+      SEARXNG_SECRET: ${SEARXNG_SECRET:-hearth-private-search}
+    configs:
+      - source: searxng
+        target: /etc/searxng/settings.yml
 
   # Opens the ports on the router by itself when it offers UPnP: `docker compose --profile upnp up -d`. Off unless asked for.
   upnp:
@@ -93,7 +109,23 @@ services:
     depends_on:
       - hearth
 
+networks:
+  search: {}
+
 configs:
+  searxng:
+    content: |
+      use_default_settings: true
+      general:
+        instance_name: hearth-gifs
+      server:
+        # Only the Hearth server talks to it, from inside the stack.
+        limiter: false
+        image_proxy: false
+        public_instance: false
+      search:
+        safe_search: 1
+        formats: [json]
   caddyfile:
     content: |
       {$$HEARTH_DOMAIN} {
