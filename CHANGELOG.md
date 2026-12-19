@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.2.5 (19 Dec 2026)
+- Backups kept on the server: an upload measures the person's backup folder once instead of rescanning it for every 64 KB chunk. Ember now keeps each picture and file of a backup as its own file here, and the per-chunk rescan made those uploads crawl and blocked the server while it ran.
+
 ## 1.2.4 (15 Dec 2026)
 - Real-time channel: the server answers an app-level `{"t":"ping"}` with `{"t":"pong"}`. .NET apps never see protocol pings, so a quiet Hearth Live Messenger dropped its channel every 75 s and showed "Reconnecting to the server..."; they now ping and see the reply.
 

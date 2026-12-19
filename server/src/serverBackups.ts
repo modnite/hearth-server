@@ -77,12 +77,16 @@ export function registerServerBackups(app: FastifyInstance, deps: ServerBackupDe
     const final = path.join(dir, name);
     const part = path.join(dir, `${name}.${process.pid}.part`);
     const replacing = fs.existsSync(final) ? fs.statSync(final).size : 0;
+    // The folder is measured once per upload, not for every chunk: with Ember keeping each picture and file as its own small file here, a
+    // rescan per 64 KB chunk made uploads crawl.
+    const { maxFile, quota } = backupLimits();
+    const usedBefore = usedBytes(dir) - replacing;
     let written = 0;
     const counter = new Transform({
       transform(chunk, _enc, cb) {
         written += chunk.length;
-        if (written > backupLimits().maxFile) return cb(new Error('too large'));
-        if (usedBytes(dir) - replacing + written > backupLimits().quota) return cb(new Error('over quota'));
+        if (written > maxFile) return cb(new Error('too large'));
+        if (usedBefore + written > quota) return cb(new Error('over quota'));
         cb(null, chunk);
       },
     });
