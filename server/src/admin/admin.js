@@ -2,6 +2,7 @@
 // no outside requests.
 import { activity, backups, build, invites } from './v-more.js';
 import { crashes } from './v-crashes.js';
+import { stickers } from './v-stickers.js';
 import { overview } from './v-overview.js';
 import { people } from './v-people.js';
 import { joinDialog, servers } from './v-servers.js';
@@ -19,6 +20,7 @@ const TABS = [
   { id: 'settings', ico: 'settings', label: 'Settings', group: 'Server', view: settings },
   { id: 'people', ico: 'people', label: 'People', group: 'People', view: people, count: 'users' },
   { id: 'invites', ico: 'invites', label: 'Invites', group: 'People', view: invites, count: 'invites' },
+  { id: 'stickers', ico: 'msg', label: 'Stickers', group: 'People', view: stickers },
   { id: 'backups', ico: 'backups', label: 'Backups', group: 'Operate', view: backups },
   { id: 'mirrors', ico: 'mirror', label: 'Mirrors', group: 'Operate', view: servers },
   { id: 'crashes', ico: 'bug', label: 'Crashes', group: 'Operate', view: crashes, count: 'crashes' },
