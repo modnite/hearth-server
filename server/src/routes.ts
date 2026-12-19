@@ -43,6 +43,7 @@ import { FailureLimiter } from './ratelimit.js';
 import { pushToUser } from './push.js';
 import { hub } from './realtime.js';
 import { registerServerBackups } from './serverBackups.js';
+import { registerStickers, StickerStore } from './stickers.js';
 import { isArchived, setArchived, blockedEitherWay, dmBlocked, findUser, friendCodeOf, registerSocial, USERNAME_RULE, usernameFree, validUsername } from './social.js';
 import { acceptContact, canSee, connectViaInvite, contactIds, pendingFor, removeContact, requestContact, visibleUserIds } from './contacts.js';
 import { registerNativeNotificationRoutes } from './nativeNotifications.js';
@@ -184,8 +185,10 @@ function notifyNewMessage(roomId: string, message: MessageRow): void {
     ? 'sent a message'
     : message.body
       ? message.body.slice(0, 140)
-      : attachmentsFor(message.id).length
-        ? 'sent an attachment'
+      : (attachmentsFor(message.id) as { filename: string }[]).some((a) => a.filename.startsWith('sticker-'))
+        ? 'sent a sticker'
+        : attachmentsFor(message.id).length
+          ? 'sent an attachment'
         : 'sent a message';
   for (const member of memberIds(roomId)) {
     if (member === message.user_id) continue;
@@ -682,6 +685,45 @@ export function registerRoutes(app: FastifyInstance): void {
   });
 
   registerServerBackups(app, { requireUser, dataDir: env.DATA_DIR });
+
+  registerStickers(app, {
+    store: new StickerStore(db, env.DATA_DIR),
+    requireUser,
+    tell: (id, frame) => hub.toUser(id, frame),
+    sendToRoom: (me, roomId, sticker, file, replyTo) => {
+      if (!isMember(roomId, me.id)) return { status: 403, body: { error: 'not a member' } };
+      if (dmBlocked(roomId, me.id)) return { status: 403, body: { error: 'this person is not receiving your messages' } };
+      const room = db.prepare('SELECT encrypted FROM rooms WHERE id = ?').get(roomId) as { encrypted: number } | undefined;
+      // The server cannot put a picture into an encrypted chat: the app seals and uploads it itself.
+      if (room?.encrypted) return { status: 409, body: { error: 'encrypted chat: upload the sticker sealed' } };
+      let replyId: string | null = null;
+      if (replyTo) {
+        const parent = messageById(replyTo);
+        if (parent && parent.room_id === roomId) replyId = parent.id;
+      }
+      const attachmentId = nanoid();
+      const stored = path.join(uploadsDir, attachmentId);
+      // A hard link costs no space; a copy if the data folder spans file systems.
+      try {
+        fs.linkSync(file, stored);
+      } catch {
+        fs.copyFileSync(file, stored);
+      }
+      const messageId = nanoid();
+      db.transaction(() => {
+        db.prepare('INSERT INTO messages (id, room_id, user_id, body, created_at, reply_to) VALUES (?, ?, ?, ?, ?, ?)').run(
+          messageId, roomId, me.id, '', now(), replyId,
+        );
+        db.prepare(
+          `INSERT INTO attachments (id, message_id, room_id, filename, mime, size, width, height, created_at)
+           VALUES (?, ?, ?, ?, 'image/webp', ?, ?, ?, ?)`,
+        ).run(attachmentId, messageId, roomId, `sticker-${sticker.id}.webp`, sticker.size, sticker.width, sticker.height, now());
+      })();
+      const message = messageById(messageId)!;
+      notifyNewMessage(roomId, message);
+      return { status: 200, body: { message: fullMessage(message) } };
+    },
+  });
 
   registerSocial(app, {
     requireUser,

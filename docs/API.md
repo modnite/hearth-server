@@ -161,6 +161,21 @@ If `features.crashReports` is true, a client may send its crashes. No sign-in is
 
 Administrators read them under `GET /api/admin/crashes?status=open|resolved|all`, `GET /api/admin/crashes/:signature`, and change them with `POST /api/admin/crashes/:signature/resolve` `{ "resolved": true, "note"? }` and `DELETE /api/admin/crashes/:signature`.
 
+## 9b. Stickers
+
+Sticker packs live on the server, and so does each person's picker: installed packs and their order, favourites, recently sent and their own stickers. Every device of an account shows the same thing.
+
+- `GET /api/stickers/me` is the whole picker in one answer: `{ rev, packs: [pack with stickers], favourites: [sticker], recents: [sticker], mine: [sticker] }`. Default packs are installed for everyone until they remove them.
+- A sticker is `{ id, packId, mine, emoji, keywords, width, height, animated, url, thumb }`. `url` is the WebP (animated stays animated, at most 512 px); `thumb` is a 160 px version for grids (`?size=` 96, 160 or 256). Both need the session and are cached for good, since a sticker never changes.
+- `GET /api/stickers/packs` lists every pack on offer with `installed`; `GET /api/stickers/packs/:id` adds its stickers. A pack is `{ id, title, author, licence, source, animated, count, cover, isDefault }`. Show `author` and `licence` somewhere the person can find them: the free packs need the credit.
+- `PUT` / `DELETE /api/stickers/me/packs/:id` add and remove a pack; `PUT /api/stickers/me/order` with `{ "packs": [ids] }` puts those first.
+- `PUT` / `DELETE /api/stickers/me/favourites/:id`.
+- `POST /api/stickers/me/mine` (multipart `file`, optional `emoji`) keeps a picture as the person's own sticker (2 MB, 300 per person) and favourites it. `DELETE /api/stickers/me/mine/:id` removes it.
+- Sending: `POST /api/rooms/:id/stickers` with `{ "stickerId", "replyTo"? }` posts a message with one attachment named `sticker-<stickerId>.webp`, which every client already shows as a sticker, and moves it to the top of Recent. An encrypted chat answers `409`: there the app fetches the sticker, seals and uploads it as `sticker-<stickerId>.webp` like any file, then calls `POST /api/stickers/me/recents/:id`.
+- Every change answers `{ rev }` and sends `{ "t": "stickers.changed", "rev" }` to all of the person's devices; fetch `/api/stickers/me` again when `rev` is newer than yours.
+
+Administrators manage packs with `GET /api/admin/stickers/packs`, `POST /api/admin/stickers/packs` (`{ id, title, author, licence, source, isDefault, hidden, position }`, creates or updates), `POST /api/admin/stickers/packs/:id/stickers` (multipart `file`, `emoji`, `keywords`), `DELETE /api/admin/stickers/packs/:id/stickers/:sid` and `DELETE /api/admin/stickers/packs/:id`. Whole folders are imported where the server runs: `node dist/stickerCli.js import <folder>... [--default]`, with a `pack.json` (`{ id, title, author, licence, source, default, stickers: [{ file, emoji, keywords }] }`) beside the pictures; `list`, `set <pack> default|optional|hidden|shown` and `remove <pack>` do the rest.
+
 ## 10. Errors
 
 Errors are JSON, `{ "error": "plain words a person can read" }`, with a fitting status: `400` bad input, `401` not signed in, `403` not allowed, `404`, `409` conflict, `413`, `429` slow down (`retry-after` in seconds), `507` out of space. Show the message as it is.
