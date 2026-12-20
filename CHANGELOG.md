@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.4.0 (20 Dec 2026)
+- Automatic Away: apps report `presence.idle` when nobody has used the device for over 20 minutes, and again when someone does. When all of a person's connected devices are idle and their chosen status is Available, they show as Away, and they go back to Available the moment any device is used. Busy, Away and Appear offline chosen by hand are never changed automatically; choosing Available by hand turns the automatic switching back on.
+
 ## 1.3.2 (20 Dec 2026)
 - Calls: when the last person presses Leave, the server looks at the media room again every 1.5 s (up to 4 times) instead of only after 20 s, so the other side stops seeing a finished call within a couple of seconds. Apps send `call.leave` before they disconnect from LiveKit, which is why the first look still found them there. A dropped connection still gets the full 20 s to come back.
 
