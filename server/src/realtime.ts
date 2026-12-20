@@ -63,6 +63,13 @@ interface ActiveCall {
 
 /** How long a call whose last participant's connection dropped waits for them before it ends. */
 const EMPTY_CALL_GRACE_MS = 20_000;
+/**
+ * After a deliberate Leave the client disconnects from LiveKit right after sending call.leave, so
+ * the media room usually still shows it for a moment. Look again soon (every 1.5 s, a few times)
+ * instead of waiting the full drop grace; then fall back to the normal 20 s rechecks.
+ */
+const LEAVE_RECHECK_MS = 1_500;
+const LEAVE_RECHECKS = 4;
 /** How long a device whose socket dropped keeps its call seat before the media engine is asked about it. */
 const SEAT_GRACE_MS = 20_000;
 
@@ -663,7 +670,7 @@ export class Hub {
     // Explicit "End for everyone" remains immediate; ordinary Leave checks
     // the actual media room, including bridge participants, before ending it.
     if (call.participants.size === 0) {
-      void this.endIfEmpty(roomId, call, 'last person left');
+      void this.endIfEmpty(roomId, call, 'last person left', LEAVE_RECHECKS);
       return;
     }
     this.broadcastCall(roomId);
@@ -727,7 +734,7 @@ export class Hub {
    * is what really holds the call. If LiveKit still has people, or cannot be asked, the call stays
    * open and is looked at again later.
    */
-  private async endIfEmpty(roomId: string, call: ActiveCall, reason: string): Promise<void> {
+  private async endIfEmpty(roomId: string, call: ActiveCall, reason: string, quickRechecks = 0): Promise<void> {
     if (this.calls.get(roomId) !== call || call.participants.size > 0) return;
     const occupied = await this.mediaRoomOccupied(roomId);
     if (this.calls.get(roomId) !== call || call.participants.size > 0) return;
@@ -735,7 +742,16 @@ export class Hub {
       this.endCall(roomId, undefined, reason);
       return;
     }
-    this.log.info({ roomId, reason, occupied }, 'call kept: the media room is not empty');
+    this.log.info({ roomId, reason, occupied, quickRechecks }, 'call kept: the media room is not empty');
+    if (quickRechecks > 0) {
+      // A deliberate leave: the leaver is most likely still disconnecting from LiveKit.
+      if (call.emptyTimer) clearTimeout(call.emptyTimer);
+      call.emptyTimer = setTimeout(() => {
+        call.emptyTimer = null;
+        void this.endIfEmpty(roomId, call, reason, quickRechecks - 1);
+      }, LEAVE_RECHECK_MS);
+      return;
+    }
     if (!call.emptyTimer) {
       call.emptyTimer = setTimeout(() => {
         call.emptyTimer = null;

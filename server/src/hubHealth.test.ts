@@ -231,6 +231,66 @@ describe('health cross-check', () => {
     expect(p.sent.some((x) => x.t === 'call.end')).toBe(true);
   });
 
+  it('a deliberate leave ends the call within a couple of seconds once the leaver is out of LiveKit', async () => {
+    vi.useFakeTimers();
+    try {
+      const { connect } = mk();
+      const a = connect('u1', 'web');
+      const p = connect('u2', 'web');
+      a.say({ t: 'call.join', roomId: 'r' });
+      // The leaver is still disconnecting from the media room when call.leave arrives.
+      engine = [lk('u1:web', { mic: true })];
+      a.say({ t: 'call.leave', roomId: 'r' });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(p.sent.some((x) => x.t === 'call.end')).toBe(false);
+      engine = [];
+      await vi.advanceTimersByTimeAsync(1_600);
+      expect(p.sent.some((x) => x.t === 'call.end')).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a leave whose media room stays occupied falls back to the slow rechecks and keeps the call', async () => {
+    vi.useFakeTimers();
+    try {
+      const { hub, connect } = mk();
+      const a = connect('u1', 'web');
+      a.say({ t: 'call.join', roomId: 'r' });
+      engine = [lk('u2:android', { mic: true })]; // someone the hub lost track of is still talking
+      a.say({ t: 'call.leave', roomId: 'r' });
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect((hub as any).calls.has('r')).toBe(true);
+      const after = probes;
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(probes).toBe(after); // no more quick probes: back to the 20 s cadence
+      engine = [];
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect((hub as any).calls.has('r')).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a dropped connection still gets the full 20 s grace', async () => {
+    vi.useFakeTimers();
+    try {
+      const { hub, connect } = mk();
+      const a = connect('u1', 'web');
+      const p = connect('u2', 'web');
+      a.say({ t: 'call.join', roomId: 'r' });
+      engine = [lk('u1:web', { mic: true })];
+      a.close();
+      engine = [];
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect((hub as any).calls.has('r')).toBe(true);
+      await vi.advanceTimersByTimeAsync(16_000);
+      expect(p.sent.some((x) => x.t === 'call.end')).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('a legacy client through the bridge counts as someone still in the call', () => {
     const { hub, connect } = mk();
     const a = connect('u1', 'web');
