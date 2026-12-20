@@ -91,6 +91,7 @@ Frames are JSON objects with a type in `t`.
 | `{ "t": "nudge", "roomId" }` | a nudge (rate limited) |
 | `{ "t": "presence.set", "status": "online\|away\|busy\|invisible", "statusMessage" }` | your status |
 | `{ "t": "presence.visibility", "visible": false }` | whether this device is on screen (the server only sends push notifications when no device is) |
+| `{ "t": "presence.idle", "idle": true }` | nobody has used this device for over 20 minutes (`false` once they do again). When every connected device is idle, someone whose chosen status is Available shows as Away, and goes back to Available as soon as one is used. Busy, Away and Appear offline chosen by hand are never changed. |
 | `{ "t": "ping" }` | app-level keepalive; the server answers `{ "t": "pong" }` (for clients whose WebSocket library hides protocol pings) |
 | `call.start`, `call.join`, `call.leave`, `call.accept`, `call.decline`, `call.end` with `roomId`, and `call.state` | call signalling (section 6) |
 

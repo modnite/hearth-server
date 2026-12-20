@@ -6,7 +6,7 @@ import { tokenFromCookieHeader, userFromToken } from './auth.js';
 import { db, isMember, memberIds, publicUser, type UserRow } from './db.js';
 import { pushToUser } from './push.js';
 import { cancelNativeCall } from './nativeQueue.js';
-import { isActivelyPresent } from './presence.js';
+import { autoAwayStatus, isActivelyPresent } from './presence.js';
 import { media, mediaProbe, mediaRoomName, roomIdFromMediaName } from './media.js';
 import { CallStates, callIdentity, stateBelongsTo } from './callState.js';
 import {
@@ -32,6 +32,8 @@ interface ClientState {
    * notification. The client reports this on every visibility change.
    */
   visible: boolean;
+  /** Whether this device's person has been away from it for a while (it reports `presence.idle`). */
+  idle: boolean;
 }
 
 const nowMs = () => Date.now();
@@ -234,7 +236,7 @@ export class Hub {
   }
 
   private onConnection(ws: WebSocket, user: UserRow, device: string): void {
-    const state: ClientState = { ws, userId: user.id, device, rooms: new Set(), visible: true };
+    const state: ClientState = { ws, userId: user.id, device, rooms: new Set(), visible: true, idle: false };
     this.clients.set(ws, state);
     if (!this.byUser.has(user.id)) this.byUser.set(user.id, new Set());
     this.byUser.get(user.id)!.add(ws);
@@ -314,6 +316,8 @@ export class Hub {
     // phone switching networks drops the first while LiveKit keeps the second
     // (or resumes it). Decide later, from what the media engine says.
     if (!stillHere) this.deferLeave(state.userId, state.device);
+    // The device still in use went away: the ones left may all be idle.
+    if (set && set.size > 0) this.applyAutoAway(state.userId);
     if (set && set.size === 0) {
       // Keep the (now empty) socket set during a grace window, so a quick
       // reconnect — a phone waking up, a proxy blip — is invisible to
@@ -491,6 +495,12 @@ export class Hub {
         // Whether this tab is on screen. Only the socket that reported it: a
         // user may have one tab visible and another in the background.
         state.visible = frame.visible !== false;
+        break;
+      }
+      case 'presence.idle': {
+        // Nobody has touched this device for a while (or somebody just did again).
+        state.idle = frame.idle === true;
+        this.applyAutoAway(state.userId);
         break;
       }
       case 'ping': {
@@ -989,6 +999,23 @@ export class Hub {
     if (!view) return;
     const viewers = viewersOf(userId);
     for (const [ws, state] of this.clients) if (viewers.has(state.userId)) this.send(ws, { t: 'presence', user: view });
+  }
+
+  /** Switch between Available and Away by how idle the person's devices are (see autoAwayStatus). */
+  private applyAutoAway(userId: string): void {
+    const row = db.prepare('SELECT status, status_preset FROM users WHERE id = ?').get(userId) as
+      | { status: string; status_preset: string }
+      | undefined;
+    if (!row) return;
+    const idle: boolean[] = [];
+    for (const ws of this.byUser.get(userId) ?? []) {
+      const s = this.clients.get(ws);
+      if (s) idle.push(s.idle);
+    }
+    const next = autoAwayStatus(row.status_preset || 'online', row.status, idle);
+    if (!next) return;
+    db.prepare('UPDATE users SET status = ? WHERE id = ?').run(next, userId);
+    this.broadcastPresence(userId);
   }
 
   isOnline(userId: string): boolean {
