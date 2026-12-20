@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.2 (20 Dec 2026)
+- Calls: when the last person presses Leave, the server looks at the media room again every 1.5 s (up to 4 times) instead of only after 20 s, so the other side stops seeing a finished call within a couple of seconds. Apps send `call.leave` before they disconnect from LiveKit, which is why the first look still found them there. A dropped connection still gets the full 20 s to come back.
+
 ## 1.3.1 (19 Dec 2026)
 - Mirrors copy sticker pictures too (not their thumbnails, which are made again on demand), so a mirror that takes over shows every pack.
 
