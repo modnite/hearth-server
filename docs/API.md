@@ -70,7 +70,7 @@ An account is addressed by `id` everywhere. Usernames can change.
 - `GET /api/rooms/:id/messages?before=<ms>&limit=<n ≤ 200>` returns `{ "messages": [...] }`, oldest first. Page back with `before` set to the oldest `createdAt` you have.
 - `POST /api/rooms/:id/messages` `{ "body", "replyTo"? }` (up to 16000 characters) returns `{ "message": {...} }`.
 - `PATCH` and `DELETE /api/messages/:id`, `POST /api/messages/:id/reactions`, `/pin`, `/forward`.
-- `POST /api/rooms/:id/read` marks read. `POST /api/rooms/:id/archive` `{ "archived": true }` archives for you only (no notifications, unread count kept).
+- `POST /api/rooms/:id/read` marks read. `POST /api/rooms/:id/archive` `{ "archived": true }` archives for you only (no notifications, unread count kept). `POST /api/rooms/:id/delete` deletes a chat for you only: it leaves your list and its messages up to now are hidden from you (rooms carry `clearedAt`); a new message brings it back.
 - `POST /api/rooms/:id/attachments` is a `multipart/form-data` upload (one file, up to 200 MB) that creates a message with the file; `GET /api/attachments/:id` downloads and supports `Range`.
 - `GET /api/search?q=…` searches the messages you can see.
 

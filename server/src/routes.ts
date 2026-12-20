@@ -45,7 +45,7 @@ import { hub } from './realtime.js';
 import { registerServerBackups } from './serverBackups.js';
 import { registerStickers, StickerStore } from './stickers.js';
 import { registerGifs } from './gifs.js';
-import { isArchived, setArchived, blockedEitherWay, dmBlocked, findUser, friendCodeOf, registerSocial, USERNAME_RULE, usernameFree, validUsername } from './social.js';
+import { isArchived, setArchived, clearedAt, clearChat, blockedEitherWay, dmBlocked, findUser, friendCodeOf, registerSocial, USERNAME_RULE, usernameFree, validUsername } from './social.js';
 import { acceptContact, canSee, connectViaInvite, contactIds, pendingFor, removeContact, requestContact, visibleUserIds } from './contacts.js';
 import { registerNativeNotificationRoutes } from './nativeNotifications.js';
 import { addMembers, MemberError, passOnGroup, removeMember } from './groupMembers.js';
@@ -131,9 +131,10 @@ function roomView(roomId: string, meId: string) {
       if (v.id !== meId && v.status === 'invisible') v.status = 'offline';
       return v;
     });
+  const cleared = clearedAt(roomId, meId);
   const last = db
-    .prepare('SELECT * FROM messages WHERE room_id = ? ORDER BY created_at DESC LIMIT 1')
-    .get(roomId) as MessageRow | undefined;
+    .prepare('SELECT * FROM messages WHERE room_id = ? AND created_at > ? ORDER BY created_at DESC LIMIT 1')
+    .get(roomId, cleared) as MessageRow | undefined;
   const readRow = db
     .prepare('SELECT last_read_at FROM room_members WHERE room_id = ? AND user_id = ?')
     .get(roomId, meId) as { last_read_at: number } | undefined;
@@ -161,6 +162,8 @@ function roomView(roomId: string, meId: string) {
     lastMessage: last ? fullMessage(last) : null,
     unread,
     archived: isArchived(roomId, meId),
+    // When I deleted this chat (0 = never): messages from before it are not mine to see any more.
+    clearedAt: cleared,
     // Delivery ticks and the pinned banner, so a fresh load matches live state.
     reads: readsFor(roomId),
     pinned: pinIdsFor(roomId)
@@ -781,7 +784,8 @@ export function registerRoutes(app: FastifyInstance): void {
          WHERE m.user_id = ?`,
       )
       .all(me.id) as { id: string }[];
-    const rooms = rows.map((r) => roomView(r.id, me.id)).filter(Boolean);
+    // A deleted chat stays out of the list until someone writes in it again.
+    const rooms = rows.map((r) => roomView(r.id, me.id)).filter((r) => r && !(r.clearedAt > 0 && !r.lastMessage));
     rooms.sort((a, b) => {
       const at = a!.lastMessage?.createdAt ?? a!.createdAt;
       const bt = b!.lastMessage?.createdAt ?? b!.createdAt;
@@ -985,16 +989,17 @@ export function registerRoutes(app: FastifyInstance): void {
     if (!isMember(roomId, me.id)) return reply.code(403).send({ error: 'not a member' });
     const { before, limit } = req.query as { before?: string; limit?: string };
     const take = Math.min(Number(limit) || 50, 200);
+    const cleared = clearedAt(roomId, me.id);
     const rows = (
       before
         ? db
             .prepare(
-              `SELECT * FROM messages WHERE room_id = ? AND created_at < ? ORDER BY created_at DESC LIMIT ?`,
+              `SELECT * FROM messages WHERE room_id = ? AND created_at > ? AND created_at < ? ORDER BY created_at DESC LIMIT ?`,
             )
-            .all(roomId, Number(before), take)
+            .all(roomId, cleared, Number(before), take)
         : db
-            .prepare(`SELECT * FROM messages WHERE room_id = ? ORDER BY created_at DESC LIMIT ?`)
-            .all(roomId, take)
+            .prepare(`SELECT * FROM messages WHERE room_id = ? AND created_at > ? ORDER BY created_at DESC LIMIT ?`)
+            .all(roomId, cleared, take)
     ) as MessageRow[];
     return { messages: rows.reverse().map(fullMessage) };
   });
@@ -1012,7 +1017,7 @@ export function registerRoutes(app: FastifyInstance): void {
     const sql = `SELECT a.id, a.filename, a.mime, a.size, a.width, a.height, a.encrypted,
                         a.envelope, a.created_at, a.message_id, m.user_id
                    FROM attachments a JOIN messages m ON m.id = a.message_id
-                  WHERE a.room_id = ? AND m.deleted_at IS NULL${
+                  WHERE a.room_id = ? AND m.deleted_at IS NULL AND a.created_at > ${clearedAt(roomId, me.id)}${
                     before ? ' AND a.created_at < ?' : ''
                   }
                   ORDER BY a.created_at DESC LIMIT ?`;
@@ -1084,6 +1089,17 @@ export function registerRoutes(app: FastifyInstance): void {
     const room = roomView(roomId, me.id);
     hub.toUser(me.id, { t: 'room.updated', room } as never);
     return { room };
+  });
+
+  // Delete a chat for me only (see clearChat): it leaves my list, and its history up to now is gone for me.
+  app.post('/api/rooms/:id/delete', async (req, reply) => {
+    const me = requireUser(req, reply);
+    if (!me) return;
+    const roomId = (req.params as { id: string }).id;
+    if (!isMember(roomId, me.id)) return reply.code(403).send({ error: 'not a member' });
+    clearChat(roomId, me.id, now());
+    hub.toUser(me.id, { t: 'room.removed', roomId });
+    return { ok: true };
   });
 
   app.post('/api/rooms/:id/read', async (req, reply) => {
