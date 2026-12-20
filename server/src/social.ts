@@ -34,6 +34,19 @@ db.exec('CREATE UNIQUE INDEX IF NOT EXISTS users_friend_code ON users(friend_cod
 if (!(db.prepare('PRAGMA table_info(room_members)').all() as { name: string }[]).some((c) => c.name === 'archived')) {
   db.exec('ALTER TABLE room_members ADD COLUMN archived INTEGER NOT NULL DEFAULT 0');
 }
+if (!(db.prepare('PRAGMA table_info(room_members)').all() as { name: string }[]).some((c) => c.name === 'cleared_at')) {
+  db.exec('ALTER TABLE room_members ADD COLUMN cleared_at INTEGER NOT NULL DEFAULT 0');
+}
+
+// ---------------------------------------------------------------- deleted chats
+// "Delete chat", per person, like WhatsApp: the chat leaves my list and its messages up to now are gone for me only. The other
+// person keeps theirs. A new message brings the chat back, starting from that message.
+export const clearedAt = (roomId: string, userId: string): number =>
+  (db.prepare('SELECT cleared_at FROM room_members WHERE room_id = ? AND user_id = ?').get(roomId, userId) as { cleared_at: number } | undefined)?.cleared_at ?? 0;
+
+export const clearChat = (roomId: string, userId: string, at: number): boolean =>
+  db.prepare('UPDATE room_members SET cleared_at = ?, last_read_at = MAX(last_read_at, ?), archived = 0 WHERE room_id = ? AND user_id = ?')
+    .run(at, at, roomId, userId).changes > 0;
 
 // ---------------------------------------------------------------- archived chats
 // Per person, like WhatsApp: an archived chat leaves the main list and stops notifying, its unread count keeps counting, and it stays archived
