@@ -45,6 +45,7 @@ import { hub } from './realtime.js';
 import { registerServerBackups } from './serverBackups.js';
 import { registerStickers, StickerStore } from './stickers.js';
 import { registerGifs } from './gifs.js';
+import { closedPinIds, pinReopened, registerPinHistory } from './pinHistory.js';
 import { isArchived, setArchived, clearedAt, clearChat, blockedEitherWay, dmBlocked, findUser, friendCodeOf, registerSocial, USERNAME_RULE, usernameFree, validUsername } from './social.js';
 import { acceptContact, canSee, connectViaInvite, contactIds, pendingFor, removeContact, requestContact, visibleUserIds } from './contacts.js';
 import { registerNativeNotificationRoutes } from './nativeNotifications.js';
@@ -170,6 +171,8 @@ function roomView(roomId: string, meId: string) {
       .map((id) => messageById(id))
       .filter((m): m is MessageRow => Boolean(m))
       .map((m) => fullMessage(m)),
+    // Pins whose banner I closed (my pinned history), so the banner stays closed on every device.
+    pinsClosed: closedPinIds(roomId, meId),
   };
 }
 
@@ -731,6 +734,16 @@ export function registerRoutes(app: FastifyInstance): void {
     },
   });
 
+  registerPinHistory(app, {
+    requireUser,
+    isMember,
+    message: (id, roomId) => {
+      const m = messageById(id);
+      return m && m.room_id === roomId ? fullMessage(m) : null;
+    },
+    tell: (id, frame) => hub.toUser(id, frame as never),
+  });
+
   registerSocial(app, {
     requireUser,
     checkPassword: (user, password) => typeof password === 'string' && verifyPassword(password, user.password_hash),
@@ -1133,6 +1146,8 @@ export function registerRoutes(app: FastifyInstance): void {
       db.prepare(
         'INSERT INTO room_pins (room_id, message_id, pinned_by, created_at) VALUES (?, ?, ?, ?)',
       ).run(m.room_id, m.id, me.id, now());
+      // A fresh pin opens the banner again for anyone who had closed this message before.
+      pinReopened(m.id);
     }
     const pinned = pinIdsFor(m.room_id)
       .map((id) => messageById(id))
