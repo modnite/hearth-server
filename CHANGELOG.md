@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.5.0 (21 Dec 2026)
+- Pinned history, per person: closing a chat's pinned banner (`POST /api/rooms/:id/pin-history { messageId }`) stores that pin, so the banner stays closed on every device. Rooms carry `pinsClosed` (ids). `GET /api/rooms/:id/pin-history` lists the closed pins, newest first; `DELETE /api/rooms/:id/pin-history/:messageId` empties one entry, `DELETE /api/rooms/:id/pin-history` a whole chat, `DELETE /api/pin-history` every chat. Emptied entries keep their banner closed; pinning the message again opens it for everyone. Changes reach the person's other devices as `{ "t": "pinHistory", "roomId", "closed" }` (`roomId` null after emptying every chat).
+
 ## 1.4.0 (20 Dec 2026)
 - Automatic Away: apps report `presence.idle` when nobody has used the device for over 20 minutes, and again when someone does. When all of a person's connected devices are idle and their chosen status is Available, they show as Away, and they go back to Available the moment any device is used. Busy, Away and Appear offline chosen by hand are never changed automatically; choosing Available by hand turns the automatic switching back on.
 

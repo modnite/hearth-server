@@ -70,6 +70,7 @@ An account is addressed by `id` everywhere. Usernames can change.
 - `GET /api/rooms/:id/messages?before=<ms>&limit=<n ≤ 200>` returns `{ "messages": [...] }`, oldest first. Page back with `before` set to the oldest `createdAt` you have.
 - `POST /api/rooms/:id/messages` `{ "body", "replyTo"? }` (up to 16000 characters) returns `{ "message": {...} }`.
 - `PATCH` and `DELETE /api/messages/:id`, `POST /api/messages/:id/reactions`, `/pin`, `/forward`.
+- Pinned history (per person): `GET`, `POST { messageId }` (close the banner) and `DELETE /api/rooms/:id/pin-history[/:messageId]`; `DELETE /api/pin-history` empties every chat's. Rooms carry `pinsClosed`.
 - `POST /api/rooms/:id/read` marks read. `POST /api/rooms/:id/archive` `{ "archived": true }` archives for you only (no notifications, unread count kept). `POST /api/rooms/:id/delete` deletes a chat for you only: it leaves your list and its messages up to now are hidden from you (rooms carry `clearedAt`); a new message brings it back.
 - `POST /api/rooms/:id/attachments` is a `multipart/form-data` upload (one file, up to 200 MB) that creates a message with the file; `GET /api/attachments/:id` downloads and supports `Range`.
 - `GET /api/search?q=…` searches the messages you can see.
@@ -97,7 +98,7 @@ Frames are JSON objects with a type in `t`.
 
 **You receive** (the ones listed here; ignore types you do not know)
 
-`message`, `message.updated`, `message.deleted`, `pins`, `read`, `typing`, `nudge`, `presence`, `room.updated`, `room.removed`, `room.event`, `contacts.changed`, `call.ring.stop`, `call.accepted`, `call.declined`, `call.end`, `pong`, and call state frames.
+`message`, `message.updated`, `message.deleted`, `pins`, `pinHistory`, `read`, `typing`, `nudge`, `presence`, `room.updated`, `room.removed`, `room.event`, `contacts.changed`, `call.ring.stop`, `call.accepted`, `call.declined`, `call.end`, `pong`, and call state frames.
 
 The server pings; reply to pings (any WebSocket library does) or it drops you. If your library hides protocol pings from you, send `ping` every 25 seconds and treat a channel with no frame for 75 seconds as dead. After a drop, reconnect with back-off and re-fetch what you missed with `GET /api/rooms/:id/messages`. A person counts as offline about 20 seconds after their last socket closes.
 
