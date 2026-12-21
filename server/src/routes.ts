@@ -45,6 +45,7 @@ import { hub } from './realtime.js';
 import { registerServerBackups } from './serverBackups.js';
 import { registerStickers, StickerStore } from './stickers.js';
 import { registerGifs } from './gifs.js';
+import { GifPreviews } from './gifPreviews.js';
 import { closedPinIds, pinReopened, registerPinHistory } from './pinHistory.js';
 import { isArchived, setArchived, clearedAt, clearChat, blockedEitherWay, dmBlocked, findUser, friendCodeOf, registerSocial, USERNAME_RULE, usernameFree, validUsername } from './social.js';
 import { acceptContact, canSee, connectViaInvite, contactIds, pendingFor, removeContact, requestContact, visibleUserIds } from './contacts.js';
@@ -693,7 +694,7 @@ export function registerRoutes(app: FastifyInstance): void {
 
   registerServerBackups(app, { requireUser, dataDir: env.DATA_DIR });
 
-  registerGifs(app, { requireUser, key: () => cfg('klipyKey'), searx: () => cfg('searxUrl') });
+  registerGifs(app, { requireUser, key: () => cfg('klipyKey'), searx: () => cfg('searxUrl'), previews: new GifPreviews({ secret: env.SESSION_SECRET }) });
 
   registerStickers(app, {
     store: new StickerStore(db, env.DATA_DIR),

@@ -22,7 +22,7 @@ const PRIVATE_V4 = [
   /^2(2[4-9]|[3-5]\d)\./, // multicast, reserved, broadcast
 ];
 
-async function isPrivateHost(rawHost: string, signal?: AbortSignal): Promise<boolean> {
+export async function isPrivateHost(rawHost: string, signal?: AbortSignal): Promise<boolean> {
   const host = rawHost.replace(/^\[|\]$/g, '').toLowerCase();
   if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.internal') || host.endsWith('.local')) return true;
   if (net.isIP(host)) return isPrivateIp(host);

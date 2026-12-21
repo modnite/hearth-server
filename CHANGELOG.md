@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.5.1 (21 Dec 2026)
+- GIF search on the open web hands out small previews (200 px animated WebP, made once on the server, signed addresses) instead of the original files, so a page of results is a few megabytes at most rather than a hundred.
+
 ## 1.5.0 (21 Dec 2026)
 - Pinned history, per person: closing a chat's pinned banner (`POST /api/rooms/:id/pin-history { messageId }`) stores that pin, so the banner stays closed on every device. Rooms carry `pinsClosed` (ids). `GET /api/rooms/:id/pin-history` lists the closed pins, newest first; `DELETE /api/rooms/:id/pin-history/:messageId` empties one entry, `DELETE /api/rooms/:id/pin-history` a whole chat, `DELETE /api/pin-history` every chat. Emptied entries keep their banner closed; pinning the message again opens it for everyone. Changes reach the person's other devices as `{ "t": "pinHistory", "roomId", "closed" }` (`roomId` null after emptying every chat).
 
