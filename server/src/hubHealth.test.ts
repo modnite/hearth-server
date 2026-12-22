@@ -14,6 +14,7 @@ vi.mock('./db.js', () => ({
 }));
 vi.mock('./auth.js', () => ({ tokenFromCookieHeader: () => null, userFromToken: () => null }));
 vi.mock('./push.js', () => ({ pushToUser: () => {} }));
+vi.mock('./roomNotify.js', () => ({ nudgeReaches: () => true }));
 vi.mock('./media.js', () => ({
   media: { listRooms: async () => [], listParticipants: async () => [] },
   mediaProbe: { inspectRoom: async () => null },

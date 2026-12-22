@@ -47,6 +47,7 @@ import { registerStickers, StickerStore } from './stickers.js';
 import { registerGifs } from './gifs.js';
 import { GifPreviews } from './gifPreviews.js';
 import { closedPinIds, pinReopened, registerPinHistory } from './pinHistory.js';
+import { messageReaches, registerRoomNotify, roomNotify } from './roomNotify.js';
 import { isArchived, setArchived, clearedAt, clearChat, blockedEitherWay, dmBlocked, findUser, friendCodeOf, registerSocial, USERNAME_RULE, usernameFree, validUsername } from './social.js';
 import { acceptContact, canSee, connectViaInvite, contactIds, pendingFor, removeContact, requestContact, visibleUserIds } from './contacts.js';
 import { registerNativeNotificationRoutes } from './nativeNotifications.js';
@@ -164,6 +165,8 @@ function roomView(roomId: string, meId: string) {
     lastMessage: last ? fullMessage(last) : null,
     unread,
     archived: isArchived(roomId, meId),
+    // My mute (null = not muted, -1 = until I turn it off) and how much of this chat reaches me.
+    ...roomNotify(roomId, meId),
     // When I deleted this chat (0 = never): messages from before it are not mine to see any more.
     clearedAt: cleared,
     // Delivery ticks and the pinned banner, so a fresh load matches live state.
@@ -202,6 +205,7 @@ function notifyNewMessage(roomId: string, message: MessageRow): void {
     if (member === message.user_id) continue;
     // An archived chat is quiet: no push, but its unread count still grows.
     if (isArchived(roomId, member)) continue;
+    if (!messageReaches(roomId, member, { body: message.body, encrypted: Boolean(room?.encrypted) })) continue;
     {
       // How many are waiting for them in this room, so a busy chat reads as
       // "3 new" on the one notification that replaces the last.
@@ -732,6 +736,17 @@ export function registerRoutes(app: FastifyInstance): void {
       const message = messageById(messageId)!;
       notifyNewMessage(roomId, message);
       return { status: 200, body: { message: fullMessage(message) } };
+    },
+  });
+
+  registerRoomNotify(app, {
+    requireUser,
+    isMember,
+    view: roomView,
+    refresh: (roomId, id) => hub.toUser(id, { t: 'room.updated', room: roomView(roomId, id) }),
+    ownerChanged: (roomId, actor, owner) => {
+      hub.toRoom(roomId, { t: 'room.event', roomId, text: `${actor} made ${userById(owner)?.display_name ?? 'someone'} the maker of this group` });
+      for (const member of memberIds(roomId)) hub.toUser(member, { t: 'room.updated', room: roomView(roomId, member) });
     },
   });
 

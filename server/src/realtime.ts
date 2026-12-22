@@ -5,6 +5,7 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { tokenFromCookieHeader, userFromToken } from './auth.js';
 import { db, isMember, memberIds, publicUser, type UserRow } from './db.js';
 import { pushToUser } from './push.js';
+import { nudgeReaches } from './roomNotify.js';
 import { cancelNativeCall } from './nativeQueue.js';
 import { autoAwayStatus, isActivelyPresent } from './presence.js';
 import { media, mediaProbe, mediaRoomName, roomIdFromMediaName } from './media.js';
@@ -427,7 +428,7 @@ export class Hub {
               .prepare('SELECT display_name FROM users WHERE id = ?')
               .get(state.userId) as { display_name: string } | undefined;
             for (const member of memberIds(roomId)) {
-              if (member === state.userId) continue;
+              if (member === state.userId || !nudgeReaches(roomId, member)) continue;
               {
                 void pushToUser(member, {
                   title: `${sender ? sender.display_name : 'Someone'} nudged you`,

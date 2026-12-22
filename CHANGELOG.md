@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.0 (22 Dec 2026)
+- Muting a chat works on the server: `POST /api/rooms/:id/mute { until }` (milliseconds, `-1` until I turn it off, `null` to unmute). Rooms carry `mutedUntil`, `null` once a mute has run out.
+- How much of a chat reaches me: `POST /api/rooms/:id/notify { level }` with `all`, `mentions` or `none`. Rooms carry `notifyLevel`.
+- Both are per person, reach that person's other devices as `room.updated`, and hold back pushes for messages and nudges. With `mentions`, a message pushes when it names you (an encrypted one can't be read by the server, so it always does) and nudges still come through. Calls always ring, and unread counts keep counting.
+- Handing a group to another member works: `POST /api/rooms/:id/owner { userId }`, for the person who made the group (or any member, for a group from before that was recorded).
+
 ## 1.5.1 (21 Dec 2026)
 - GIF search on the open web hands out small previews (200 px animated WebP, made once on the server, signed addresses) instead of the original files, so a page of results is a few megabytes at most rather than a hundred.
 
