@@ -26,10 +26,10 @@ interface RoomRow {
   created_by: string | null;
 }
 
-function groupOf(roomId: string): RoomRow {
+function groupOf(roomId: string, notGroup = 'people can only be added to or removed from group chats'): RoomRow {
   const room = db.prepare('SELECT id, kind, created_by FROM rooms WHERE id = ?').get(roomId) as RoomRow | undefined;
   if (!room) throw new MemberError(404, 'no such chat');
-  if (room.kind !== 'group') throw new MemberError(400, 'people can only be added to or removed from group chats');
+  if (room.kind !== 'group') throw new MemberError(400, notGroup);
   return room;
 }
 
@@ -71,6 +71,16 @@ export function removeMember(roomId: string, actor: string, target: string): voi
   // A group from before this feature has no recorded maker: any member may remove then.
   if (room.created_by && room.created_by !== actor) throw new MemberError(403, 'only the person who made the group can remove people');
   db.prepare('DELETE FROM room_members WHERE room_id = ? AND user_id = ?').run(room.id, target);
+}
+
+/** Hand a group to another member. Only its maker may, or any member of a group from before makers were recorded. */
+export function setOwner(roomId: string, actor: string, target: unknown): void {
+  const room = groupOf(roomId, 'only a group chat has a maker');
+  if (!isMember(room.id, actor)) throw new MemberError(403, 'not a member');
+  if (room.created_by && room.created_by !== actor) throw new MemberError(403, 'only the person who made the group can hand it on');
+  if (typeof target !== 'string' || target === actor) throw new MemberError(400, 'say who to hand the group to');
+  if (!isMember(room.id, target)) throw new MemberError(404, 'that person is not in the group');
+  db.prepare('UPDATE rooms SET created_by = ? WHERE id = ?').run(target, room.id);
 }
 
 /** The maker of a group is leaving: hand it to the member who has been in it longest. */
