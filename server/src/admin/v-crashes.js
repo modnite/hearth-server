@@ -1,6 +1,6 @@
-import { ago, api, button, confirmBox, copy, day, drawer, h, pageHead, pill, time, toast } from './ui.js';
+import { ago, api, button, confirmBox, copy, day, drawer, h, opens, pageHead, state, tabs, tag, time, toast } from './ui.js';
 
-const SOURCE = { ember: 'Ember', web: 'Web app' };
+const SOURCE = { ember: 'Hearth for Android', web: 'Web app' };
 const sourceName = (s) => SOURCE[s] || s;
 const stamp = (ms) => `${day(ms)} ${time(ms)}`;
 
@@ -25,14 +25,14 @@ async function openGroup(g, ctx) {
     h('h2', null, group.title || 'Crash'),
     h('div', { class: 'body crashbody' },
       h('div', { class: 'manage' },
-        h('div', { class: 'row' }, h('span', null, 'Source'), h('span', null, sourceName(group.source), ' ', pill(group.kind))),
-        h('div', { class: 'row' }, h('span', null, 'Seen'), h('span', { class: 'num' }, `${group.count} ${group.count === 1 ? 'time' : 'times'}, ${group.people} ${group.people === 1 ? 'person' : 'people'}`)),
-        h('div', { class: 'row' }, h('span', null, 'First and last'), h('span', { class: 'num' }, `${stamp(group.first)} to ${stamp(group.last)}`)),
-        h('div', { class: 'row' }, h('span', null, 'Versions'), h('span', null, group.versions.join(', ') || 'unknown')),
-        h('div', { class: 'row' }, h('span', null, 'State'), group.resolved ? pill('Fixed', 'good') : pill('Open', 'warn'))),
+        h('div', { class: 'row' }, h('span', null, 'Source'), h('span', { class: 'v' }, sourceName(group.source), tag(group.kind))),
+        h('div', { class: 'row' }, h('span', null, 'Seen'), h('span', { class: 'v num' }, `${group.count} ${group.count === 1 ? 'time' : 'times'}, ${group.people} ${group.people === 1 ? 'person' : 'people'}`)),
+        h('div', { class: 'row' }, h('span', null, 'First and last'), h('span', { class: 'v num' }, `${stamp(group.first)} to ${stamp(group.last)}`)),
+        h('div', { class: 'row' }, h('span', null, 'Versions'), h('span', { class: 'v' }, group.versions.join(', ') || 'Unknown')),
+        h('div', { class: 'row' }, h('span', null, 'State'), h('span', { class: 'v' }, group.resolved ? state('Fixed', 'good') : state('Open', 'warn')))),
       note,
       reports.map((r) => h('div', { class: 'panel crash-report' },
-        h('div', { class: 'ph' }, stamp(r.at), h('span', { class: 'meta' }, [r.appVersion, r.user].filter(Boolean).join(' · '))),
+        h('div', { class: 'ph' }, stamp(r.at), h('span', { class: 'meta' }, [r.appVersion, r.user].filter(Boolean).join(', '))),
         h('div', { class: 'pad muted' }, [r.platform, r.device].filter(Boolean).join(', ') || 'No device details'),
         r.stack ? h('div', { class: 'codeblock' }, h('pre', null, r.stack)) : null,
         r.context ? h('div', { class: 'codeblock' }, h('pre', null, JSON.stringify(r.context, null, 2))) : null,
@@ -45,7 +45,7 @@ async function openGroup(g, ctx) {
       button(group.resolved ? 'Reopen' : 'Mark fixed', { onclick: async () => {
         try { await api(`/api/admin/crashes/${group.signature}/resolve`, { method: 'POST', body: { resolved: !group.resolved, note: note.value } }); close(); ctx.render(); } catch (e) { toast(e.message, true); }
       } }),
-      button('Close', { kind: 'primary', onclick: close })),
+      button('Done', { kind: 'primary', onclick: close })),
   ]);
   d.el.querySelector('.sheet').classList.add('wide');
 }
@@ -55,19 +55,18 @@ export async function crashes(ctx) {
   const { groups, open, keepDays, collecting } = await api(`/api/admin/crashes?status=${status}`);
   ctx.setCounts({ crashes: open });
 
-  const filter = h('select', { class: 'input', 'aria-label': 'Show', onchange: (e) => { ctx.crashStatus = e.target.value; ctx.render(); } },
-    [['open', 'Open'], ['resolved', 'Fixed'], ['all', 'All']].map(([v, t]) => h('option', { value: v, selected: v === status }, t)));
+  const filter = tabs('Show', [['open', 'Open'], ['resolved', 'Fixed'], ['all', 'All']], status, (v) => { ctx.crashStatus = v; ctx.render(); });
 
   return h('div', null,
     pageHead({ title: 'Crashes', actions: [button('Settings', { onclick: () => ctx.go('settings', 'Crash reports') })] }),
+    h('div', { class: 'toolbar' }, filter, h('span', { class: 'end' }, collecting ? state(`Kept ${keepDays} days`, 'good') : state('Collecting is off'))),
     h('div', { class: 'panel' },
-      h('div', { class: 'toolbar' }, filter, h('span', { class: 'muted' }, collecting ? `Kept for ${keepDays} days` : 'Collecting is off')),
       groups.length
-      ? h('div', { class: 'table-wrap' }, h('table', { class: 'fixed' },
+      ? h('div', { class: 'table-wrap' }, h('table', { class: 'fixed brief' },
         h('colgroup', null, ['46%', '12%', '10%', '20%', '12%'].map((w) => h('col', { style: `width:${w}` }))),
         h('thead', null, h('tr', null, ['Crash', 'Times', 'People', 'Last seen', ''].map((t, i) => h('th', { class: i === 1 || i === 2 ? 'r' : '' }, t)))),
-        h('tbody', null, groups.map((g) => h('tr', null,
-          h('td', null, h('div', null, g.title || '(no message)'), h('div', { class: 'muted' }, sourceName(g.source), g.versions.length ? ` · ${g.versions[0]}` : '', g.resolved ? ' · fixed' : '')),
+        h('tbody', null, groups.map((g) => h('tr', opens(() => openGroup(g, ctx).catch((e) => toast(e.message, true))),
+          h('td', null, h('div', null, g.title || '(no message)', h('div', { class: 'muted' }, [`${sourceName(g.source)}${g.versions.length ? ` ${g.versions[0]}` : ''}`, g.resolved ? 'fixed' : ''].filter(Boolean).join(', ')))),
           h('td', { class: 'num r' }, String(g.count)), h('td', { class: 'num r' }, String(g.people)), h('td', null, ago(g.last)),
           h('td', { class: 'actions' }, button('View', { small: true, onclick: () => openGroup(g, ctx).catch((e) => toast(e.message, true)) })))))))
       : h('div', { class: 'empty' }, status === 'open' ? 'No open crashes' : 'Nothing here')));

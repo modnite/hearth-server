@@ -277,6 +277,8 @@ export function registerAdmin(app: FastifyInstance, deps: AdminDeps): void {
     createdAt: u.created_at,
     isAdmin: Boolean(u.is_admin),
     disabled: Boolean(u.disabled),
+    // Somebody who appears offline looks offline here too.
+    status: u.status === 'invisible' ? 'offline' : u.status,
     lastSignIn: u.last_in,
     messages: u.messages,
     backupBytes: usedBytes(path.join(env.DATA_DIR, 'backups', u.id.replace(/[^A-Za-z0-9_-]/g, '_'))),

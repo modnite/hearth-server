@@ -68,14 +68,27 @@ export function duration(sec) {
   const d = Math.floor(sec / 86400), hh = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60);
   return d ? `${d} d ${hh} h` : hh ? `${hh} h ${m} min` : `${Math.max(1, m)} min`;
 }
-export const initials = (name) => (name || '?').trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase() || '?';
 export const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + 's'}`;
 
 // ---- small parts --------------------------------------------------------------------------------------
-export function avatar(user, cls = '') {
-  return h('span', { class: 'avatar ' + cls, style: `background:${user.avatarColor || '#7c6cff'}`, 'aria-hidden': 'true' }, initials(user.displayName || user.username));
+/** The framed picture tile of the apps. The frame shows the person's status: online, busy, away, or grey. */
+export function tile(user) {
+  return h('span', { class: 'tile ' + (user.disabled ? '' : user.status || ''), 'aria-hidden': 'true' }, h('span', { style: `--pic:${user.avatarColor || '#7c6cff'}` }, (user.displayName || user.username || '?').trim()[0].toUpperCase()));
 }
-export const pill = (text, kind = '') => h('span', { class: 'pill ' + kind }, text);
+/** A state: a square mark (good, warn, bad, or grey) and a word. */
+export const state = (text, kind = '') => h('span', { class: 'state ' + kind }, h('i', { class: 'sq' }), text);
+/** A small label on something. */
+export const tag = (text) => h('span', { class: 'tag' }, text);
+/** Pill tabs: `items` are [value, label]; one is on. */
+export function tabs(label, items, current, onpick) {
+  const el = h('div', { class: 'tabs', role: 'group', 'aria-label': label }, items.map(([v, t]) => h('button', { type: 'button', 'aria-pressed': String(v === current), 'data-v': v, onclick: () => {
+    for (const b of el.children) b.setAttribute('aria-pressed', String(b.dataset.v === v));
+    onpick(v);
+  } }, t)));
+  return el;
+}
+/** Attributes for a table row that opens something: click anywhere on it. The button in the row stays the keyboard's way in. */
+export const opens = (fn) => ({ 'data-open': '', onclick: (e) => { if (!e.target.closest('button, a') && !String(getSelection())) fn(); } });
 export function button(label, { kind = '', onclick, small, title, disabled } = {}) {
   return h('button', { type: 'button', class: ['btn', kind, small ? 'sm' : ''].filter(Boolean).join(' '), onclick, title, 'aria-label': label ? null : title, disabled }, label);
 }
@@ -111,24 +124,23 @@ export function modal({ title, body, buttons }) {
         h('div', { class: 'actions' }, buttons.map((b) => h('button', { type: 'button', class: 'btn ' + (b.kind || ''), onclick: () => { result = b.value; dlg.close(); } }, b.label)))));
     dlg.addEventListener('close', () => resolve(result));
     openDialog(dlg);
-    dlg.querySelector('.btn.primary, .btn.danger.solid')?.focus();
+    (dlg.querySelector('input, textarea') || dlg.querySelector('.actions .btn:last-child'))?.focus();
   });
 }
 
 export async function confirmBox({ title, text, yes = 'Yes', danger = false }) {
-  return (await modal({ title, body: h('p', null, text), buttons: [{ label: 'Cancel', value: false }, { label: yes, value: true, kind: danger ? 'danger solid' : 'primary' }] })) === true;
+  return (await modal({ title, body: h('p', null, text), buttons: [{ label: 'Cancel', value: false }, { label: yes, value: true, kind: danger ? 'danger' : 'primary' }] })) === true;
 }
 
 /** Shows a value the server will not show again (a temporary password, an invite code). */
-export function secretDialog({ title, lead, value }) {
+export function secretDialog({ title, value }) {
   return modal({
     title,
-    body: [h('p', null, lead), h('div', { class: 'secretbox' }, h('span', { style: 'user-select:all' }, value), button('Copy', { small: true, onclick: () => copy(value) }))],
+    body: [h('div', { class: 'secretbox' }, h('span', { style: 'user-select:all' }, value), button('Copy', { small: true, onclick: () => copy(value) }))],
     buttons: [{ label: 'Done', value: true, kind: 'primary' }],
   });
 }
 
-/** A side panel (a bottom sheet on phones). `build(close)` returns its content. */
 /** A plain dialog whose content (a header, rows, buttons) comes from `build(close)`. */
 export function drawer(build) {
   const dlg = h('dialog', { class: 'modal', 'aria-label': 'Details' });
@@ -142,11 +154,11 @@ export function drawer(build) {
 export const theme = {
   get() { try { return localStorage.getItem('hearth-admin-theme'); } catch { return null; } },
   apply() { const t = theme.get(); if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; },
-  isDark() { const t = theme.get(); return t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; },
-  toggle() {
-    const next = theme.isDark() ? 'light' : 'dark';
-    try { localStorage.setItem('hearth-admin-theme', next); } catch { /* private mode: it just will not be remembered */ }
+  /** light, dark, black, or null for whatever the device uses. */
+  set(t) {
+    try { if (t) localStorage.setItem('hearth-admin-theme', t); else localStorage.removeItem('hearth-admin-theme'); } catch { /* private mode: it just will not be remembered */ }
     theme.apply();
+    if (t) document.documentElement.dataset.theme = t;
   },
 };
 
@@ -158,6 +170,3 @@ export function pageHead({ title, actions }) {
   return h('header', { class: 'page-head' }, h('h1', null, title), actions ? h('div', { class: 'page-actions' }, actions) : null);
 }
 
-export function emptyState({ title, action }) {
-  return h('div', { class: 'empty' }, h('strong', null, title), action || null);
-}

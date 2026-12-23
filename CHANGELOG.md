@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.7.0 (23 Dec 2026)
+- The admin panel is redrawn with the parts of the Hearth apps: the sky band, white cards, glossy pill buttons, framed picture tiles whose frame shows a person's status, square status marks, switches and pill tabs, in Selawik. The colours are the apps' own palette.
+- Light, Dark, Black or the same as the device, picked under your name at the top right, where Sign out is now.
+- People, sticker packs and crashes open with a click anywhere on their row. On a phone they are one line each, like the contact list.
+- The menu shows how many people, unused invites and open crashes there are whichever page opens first.
+- `GET /api/admin/users` gives each person's `status` (somebody who appears offline is `offline`).
+- `scripts/admin-shots.mjs` draws the screenshots in the README from the real panel with made-up people.
+
 ## 1.6.0 (22 Dec 2026)
 - Muting a chat works on the server: `POST /api/rooms/:id/mute { until }` (milliseconds, `-1` until I turn it off, `null` to unmute). Rooms carry `mutedUntil`, `null` once a mute has run out.
 - How much of a chat reaches me: `POST /api/rooms/:id/notify { level }` with `all`, `mentions` or `none`. Rooms carry `notifyLevel`.

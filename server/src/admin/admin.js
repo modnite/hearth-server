@@ -8,7 +8,7 @@ import { people } from './v-people.js';
 import { joinDialog, servers } from './v-servers.js';
 import { settings } from './v-settings.js';
 import { icon } from './icons.js';
-import { api, button, h, pill, skeleton, theme } from './ui.js';
+import { api, button, h, skeleton, tag, theme, tile } from './ui.js';
 
 theme.apply();
 
@@ -16,16 +16,16 @@ const app = document.getElementById('app');
 const state = { info: null, me: null, tab: 'overview', counts: { users: null, invites: null, crashes: null } };
 
 const TABS = [
-  { id: 'overview', ico: 'overview', label: 'Overview', group: 'Server', view: overview },
-  { id: 'settings', ico: 'settings', label: 'Settings', group: 'Server', view: settings },
-  { id: 'people', ico: 'people', label: 'People', group: 'People', view: people, count: 'users' },
-  { id: 'invites', ico: 'invites', label: 'Invites', group: 'People', view: invites, count: 'invites' },
-  { id: 'stickers', ico: 'msg', label: 'Stickers', group: 'People', view: stickers },
-  { id: 'backups', ico: 'backups', label: 'Backups', group: 'Operate', view: backups },
-  { id: 'mirrors', ico: 'mirror', label: 'Mirrors', group: 'Operate', view: servers },
-  { id: 'crashes', ico: 'bug', label: 'Crashes', group: 'Operate', view: crashes, count: 'crashes' },
-  { id: 'activity', ico: 'activity', label: 'Activity', group: 'Operate', view: activity },
-  { id: 'build', ico: 'code', label: 'For client builders', group: 'Operate', view: build },
+  { id: 'overview', label: 'Overview', group: 'Server', view: overview },
+  { id: 'settings', label: 'Settings', group: 'Server', view: settings },
+  { id: 'people', label: 'People', group: 'People', view: people, count: 'users' },
+  { id: 'invites', label: 'Invites', group: 'People', view: invites, count: 'invites' },
+  { id: 'stickers', label: 'Stickers', group: 'People', view: stickers },
+  { id: 'backups', label: 'Backups', group: 'Operate', view: backups },
+  { id: 'mirrors', label: 'Mirrors', group: 'Operate', view: servers },
+  { id: 'crashes', label: 'Crashes', group: 'Operate', view: crashes, count: 'crashes', alert: true },
+  { id: 'activity', label: 'Activity', group: 'Operate', view: activity },
+  { id: 'build', label: 'For client builders', group: 'Operate', view: build },
 ];
 const byId = (id) => TABS.find((t) => t.id === id);
 
@@ -64,10 +64,10 @@ function gate(setup) {
     h('div', { class: 'field' }, h('label', { class: 'label', for: 'u' }, 'Username'), user),
     h('div', { class: 'field' }, h('label', { class: 'label', for: 'p' }, 'Password'), pass, setup ? strength : null),
     setup ? h('div', { class: 'field' }, h('label', { class: 'label', for: 'p2' }, 'Repeat the password'), again) : null,
-    codeField, msg, submit, setup ? h('div', { class: 'links' }, button('This server will be a mirror of another one', { small: true, onclick: () => joinDialog(waitForCopy) })) : null);
+    codeField, msg, submit);
 
-  app.replaceChildren(h('main', { class: 'gate' }, h('div', { class: 'gate-card panel' },
-    h('div', { class: 'ph' }, state.info.name), form)));
+  app.replaceChildren(gateScreen(state.info.name, form,
+    setup ? h('div', { class: 'links' }, button('This server will be a mirror of another one', { kind: 'quiet', onclick: () => joinDialog(waitForCopy) })) : null));
   user.focus();
 }
 
@@ -82,9 +82,11 @@ async function waitForCopy() {
 }
 
 function plainScreen(title, text, action) {
-  app.replaceChildren(h('main', { class: 'gate' }, h('div', { class: 'gate-card panel' },
-    h('div', { class: 'ph' }, title), h('div', { class: 'pad', style: 'display:grid;gap:12px' }, text ? h('p', null, text) : null, action))));
+  app.replaceChildren(gateScreen(title, h('div', { class: 'pad', style: 'display:grid;gap:12px;justify-items:center;text-align:center' }, text ? h('p', null, text) : null, action)));
 }
+
+const logo = () => h('img', { class: 'logo', src: '/admin/hearth.svg', alt: '', width: 36, height: 36 });
+const gateScreen = (title, card, below) => h('main', { class: 'gate' }, h('div', { class: 'gate-in' }, logo(), h('h1', null, title), h('div', { class: 'panel' }, card), below));
 
 // ---------------------------------------------------------------------------------------------- shell
 let content, navEl, sideEl, leaving = [], after = [];
@@ -95,7 +97,8 @@ function navLinks() {
   for (const t of TABS) {
     if (t.group !== g) { g = t.group; out.push(h('div', { class: 'group' }, g)); }
     out.push(h('a', { href: `#${t.id}`, 'aria-current': state.tab === t.id ? 'page' : false, 'data-tab': t.id, onclick: () => sideEl.classList.remove('open') },
-      icon(t.ico), t.label, t.count && state.counts[t.count] != null ? h('span', { class: 'count num' }, String(state.counts[t.count])) : null));
+      t.label, t.alert ? (state.counts[t.count] ? h('span', { class: 'count alert num' }, String(state.counts[t.count])) : null)
+        : t.count && state.counts[t.count] != null ? h('span', { class: 'count num' }, `(${state.counts[t.count]})`) : null));
   }
   return out;
 }
@@ -110,17 +113,38 @@ function buildShell() {
   content = h('div', { id: 'content', class: 'page' });
   navEl = h('nav', { 'aria-label': 'Sections' }, navLinks());
   sideEl = h('aside', { class: 'side' }, navEl);
-  const roleBadge = h('span', { class: 'role-badge' });
-  api('/api/admin/cluster').then((c) => { if (c.clustered) roleBadge.replaceChildren(pill(c.role === 'mirror' ? (c.writable ? 'Standing in' : 'Mirror') : 'Main', c.writable ? 'good' : '')); }, () => {});
-  const themeBtn = h('button', { type: 'button', class: 'btn', title: 'Switch between light and dark', onclick: () => { theme.toggle(); themeBtn.textContent = theme.isDark() ? 'Light' : 'Dark'; } }, theme.isDark() ? 'Light' : 'Dark');
+  const roleBadge = h('span');
+  api('/api/admin/cluster').then((c) => { if (c.clustered) roleBadge.replaceChildren(tag(c.role === 'mirror' ? (c.writable ? 'Standing in' : 'Mirror') : 'Main')); }, () => {});
   app.replaceChildren(
     h('a', { class: 'skip', href: '#main', onclick: (e) => { e.preventDefault(); document.getElementById('main').focus(); } }, 'Skip to the content'),
     h('header', { class: 'hdr' },
-      h('button', { type: 'button', class: 'btn menu', 'aria-label': 'Menu', onclick: () => sideEl.classList.toggle('open') }, 'Menu'),
-      h('span', { class: 'name' }, state.info.name), h('span', { class: 'ver' }, `v${state.info.version}`), roleBadge,
-      h('span', { class: 'sp' }), h('span', { class: 'who' }, me.username), themeBtn, h('button', { type: 'button', class: 'btn', onclick: signOut }, 'Sign out')),
+      h('button', { type: 'button', class: 'bare menu', 'aria-label': 'Menu', onclick: () => sideEl.classList.toggle('open') }, icon('menu')),
+      logo(), h('span', { class: 'name' }, state.info.name), h('span', { class: 'ver num' }, state.info.version), roleBadge,
+      h('span', { class: 'sp' }), meMenu(me)),
     h('div', { class: 'layout' }, sideEl, h('main', { class: 'main', id: 'main', tabindex: '-1' }, content)));
 }
+
+/** The person's own tile and name; it opens the look of the panel and Sign out. */
+function meMenu(me) {
+  const LOOKS = [['light', 'Light'], ['dark', 'Dark'], ['black', 'Black'], [null, 'Same as device']];
+  const pop = h('div', { class: 'pop', role: 'menu', hidden: true });
+  const show = (on) => {
+    pop.hidden = !on;
+    btn.setAttribute('aria-expanded', String(on));
+    if (on) pop.replaceChildren(...LOOKS.map(([v, t]) => h('button', { type: 'button', role: 'menuitemradio', 'aria-checked': String(theme.get() === v), onclick: () => { theme.set(v); show(false); } }, icon('check'), t)),
+      h('hr'), h('button', { type: 'button', role: 'menuitem', onclick: signOut }, icon('check'), 'Sign out'));
+  };
+  const btn = h('button', { type: 'button', class: 'bare', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': `${me.displayName || me.username}: appearance and sign out`, onclick: () => show(pop.hidden) },
+    tile({ ...me, status: me.status === 'invisible' ? 'offline' : me.status }), h('span', { class: 'me' }, me.displayName || me.username), h('i', { class: 'caret' }));
+  closePop = () => show(false);
+  return h('div', { class: 'pop-host' }, btn, pop);
+}
+let closePop = () => {};
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('.pop-host')) closePop();
+  if (sideEl?.classList.contains('open') && !e.target.closest('.side, .menu')) sideEl.classList.remove('open');
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closePop(); sideEl?.classList.remove('open'); } });
 
 function refreshNav() {
   if (!navEl) return;
@@ -199,6 +223,7 @@ async function boot() {
     return;
   }
   buildShell();
+  api('/api/admin/status').then((s) => ctx.setCounts({ users: s.counts.users, invites: s.counts.openInvites, crashes: s.counts.openCrashes }), () => {}); // the counts in the menu, whichever page opens first
   if (!route()) render();
 }
 

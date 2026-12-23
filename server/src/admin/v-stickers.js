@@ -1,6 +1,8 @@
-import { api, button, confirmBox, drawer, h, modal, pageHead, pill, plural, toast } from './ui.js';
+import { api, button, confirmBox, drawer, h, modal, opens, pageHead, plural, state, toast } from './ui.js';
 
 const thumb = (s, size = 96) => h('img', { class: 'sticker-thumb', src: `${s.url}?size=${size}`, alt: s.emoji || 'sticker', loading: 'lazy', width: size, height: size });
+
+const who = (p) => (p.hidden ? state('Nobody', 'bad') : p.isDefault ? state('Everyone', 'good') : state('Anyone who adds it', 'warn'));
 
 /** One picture at a time: the server decodes and re-encodes each, and refuses anything that is not a plain picture. */
 async function upload(packId, files, onEach) {
@@ -25,10 +27,10 @@ async function openPack(p, ctx) {
     h('h2', null, pack.title),
     h('div', { class: 'body' },
       h('div', { class: 'manage' },
-        h('div', { class: 'row' }, h('span', null, 'Id'), h('span', { class: 'num' }, pack.id)),
-        h('div', { class: 'row' }, h('span', null, 'Author'), h('span', null, pack.author || '-')),
-        h('div', { class: 'row' }, h('span', null, 'Licence'), h('span', null, pack.licence || '-')),
-        h('div', { class: 'row' }, h('span', null, 'Who gets it'), pack.hidden ? pill('Hidden') : pack.isDefault ? pill('Everyone', 'good') : pill('Optional'))),
+        h('div', { class: 'row' }, h('span', null, 'Id'), h('span', { class: 'v' }, pack.id)),
+        h('div', { class: 'row' }, h('span', null, 'Author'), h('span', { class: 'v' }, pack.author || '-')),
+        h('div', { class: 'row' }, h('span', null, 'Licence'), h('span', { class: 'v' }, pack.licence || '-')),
+        h('div', { class: 'row' }, h('span', null, 'Who gets it'), h('span', { class: 'v' }, who(pack)))),
       h('div', { class: 'sticker-grid' }, pack.stickers.map((s) => h('div', { class: 'sticker-cell' }, thumb(s),
         h('button', { class: 'sticker-x', type: 'button', title: 'Remove', 'aria-label': 'Remove', onclick: async () => {
           try { await api(`/api/admin/stickers/packs/${encodeURIComponent(pack.id)}/stickers/${s.id}`, { method: 'DELETE' }); close(); openPack(p, ctx); } catch (e) { toast(e.message, true); }
@@ -42,7 +44,7 @@ async function openPack(p, ctx) {
       button(pack.hidden ? 'Show' : 'Hide', { onclick: async () => { await save({ ...pack, hidden: !pack.hidden }); close(); ctx.render(); } }),
       button(pack.isDefault ? 'Make optional' : 'Give everyone', { onclick: async () => { await save({ ...pack, isDefault: !pack.isDefault }); close(); ctx.render(); } }),
       button('Add pictures', { onclick: () => picker.click() }),
-      button('Close', { kind: 'primary', onclick: close })),
+      button('Done', { kind: 'primary', onclick: close })),
   ]);
   d.el.querySelector('.sheet').classList.add('wide');
   picker.addEventListener('change', async () => {
@@ -62,7 +64,7 @@ async function save(p) {
 }
 
 async function newPack(ctx) {
-  const field = (label, attrs = {}) => h('label', { class: 'field' }, h('span', null, label), h('input', { class: 'input', ...attrs }));
+  const field = (label, attrs = {}) => h('label', { class: 'field' }, h('span', { class: 'label' }, label), h('input', { class: 'input', ...attrs }));
   const id = field('Id', { placeholder: 'my-pack', pattern: '[a-z0-9][a-z0-9-]*', maxlength: '64' });
   const title = field('Title', { maxlength: '80' });
   const author = field('Author', { maxlength: '120' });
@@ -84,14 +86,13 @@ export async function stickers(ctx) {
     pageHead({ title: 'Stickers', actions: [button('New pack', { kind: 'primary', onclick: () => newPack(ctx) })] }),
     h('div', { class: 'panel' },
       packs.length
-      ? h('div', { class: 'table-wrap' }, h('table', { class: 'fixed' },
-        h('colgroup', null, ['10%', '40%', '14%', '20%', '16%'].map((w) => h('col', { style: `width:${w}` }))),
-        h('thead', null, h('tr', null, ['', 'Pack', 'Stickers', 'Who gets it', ''].map((t, i) => h('th', { class: i === 2 ? 'r' : '' }, t)))),
-        h('tbody', null, packs.map((p) => h('tr', null,
-          h('td', null, p.cover ? thumb(p.cover, 96) : null),
-          h('td', null, h('div', null, p.title), h('div', { class: 'muted' }, [p.author, (p.licence || '').split(' — ')[0]].filter(Boolean).join(' · '))),
+      ? h('div', { class: 'table-wrap' }, h('table', { class: 'fixed brief' },
+        h('colgroup', null, ['46%', '13%', '25%', '16%'].map((w) => h('col', { style: `width:${w}` }))),
+        h('thead', null, h('tr', null, ['Pack', 'Stickers', 'Who gets it', ''].map((t, i) => h('th', { class: i === 1 ? 'r' : '' }, t)))),
+        h('tbody', null, packs.map((p) => h('tr', opens(() => openPack(p, ctx).catch((e) => toast(e.message, true))),
+          h('td', null, h('div', { class: 'who-cell' }, p.cover ? thumb(p.cover, 96) : null, h('div', { class: 'names' }, p.title, h('div', { class: 'muted' }, [p.author, (p.licence || '').split(' — ')[0]].filter(Boolean).join(', '))))),
           h('td', { class: 'num r' }, String(p.count)),
-          h('td', null, p.hidden ? pill('Hidden') : p.isDefault ? pill('Everyone', 'good') : pill('Optional')),
+          h('td', null, who(p)),
           h('td', { class: 'actions' }, button('Open', { small: true, onclick: () => openPack(p, ctx).catch((e) => toast(e.message, true)) })))))))
       : h('div', { class: 'empty' }, 'No sticker packs yet')));
 }
