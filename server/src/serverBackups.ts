@@ -5,7 +5,7 @@ import { Transform } from 'node:stream';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 /**
- * Backups kept on this Hearth server, one folder per person. A client (Ember) puts, lists, fetches and deletes its own backup files here, so a
+ * Backups kept on this Hearth server, one folder per person. A client (Hearth Live Messenger) puts, lists, fetches and deletes its own backup files here, so a
  * new phone can find them the moment the person signs in. The files are sealed on the device before they arrive: the server stores opaque bytes
  * and cannot read them. Limits: BACKUP_MAX_FILE_MB per file (default 1024) and BACKUP_QUOTA_MB per person (default 4096); BACKUP_STORAGE=off
  * turns this off.
@@ -77,7 +77,7 @@ export function registerServerBackups(app: FastifyInstance, deps: ServerBackupDe
     const final = path.join(dir, name);
     const part = path.join(dir, `${name}.${process.pid}.part`);
     const replacing = fs.existsSync(final) ? fs.statSync(final).size : 0;
-    // The folder is measured once per upload, not for every chunk: with Ember keeping each picture and file as its own small file here, a
+    // The folder is measured once per upload, not for every chunk: with Hearth Live Messenger keeping each picture and file as its own small file here, a
     // rescan per 64 KB chunk made uploads crawl.
     const { maxFile, quota } = backupLimits();
     const usedBefore = usedBytes(dir) - replacing;

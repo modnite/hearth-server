@@ -61,7 +61,7 @@ if (fs.existsSync(publicDir)) {
     reply.headers(staticCacheHeaders('/index.html')).type('text/html').send(fs.createReadStream(path.join(publicDir, 'index.html')));
   });
 } else {
-  // No web client is bundled: this server is the API that clients (Ember, the web app, your own) talk to.
+  // No web client is bundled: this server is the API that clients (Hearth Live Messenger, the web app, your own) talk to.
   app.get('/', async () => ({
     ok: true,
     service: SOFTWARE,

@@ -1,6 +1,6 @@
 # Building a client for the Hearth server
 
-Hearth is a server. Ember (Android) and the Hearth web app are two clients of it. Everything a client does goes through the HTTP API and one WebSocket described here, so you can write another: a desktop app, a terminal client, a bot, a bridge.
+Hearth is a server. Hearth Live Messenger (Windows, Linux and Android) and the Hearth web app are two clients of it. Everything a client does goes through the HTTP API and one WebSocket described here, so you can write another: a desktop app, a terminal client, a bot, a bridge.
 
 This guide covers what a client needs to know. The server's exact route list is always at `GET /api/admin/routes` (administrators, or the **For client builders** tab of the admin panel), and the source in `server/src/routes.ts` is the reference for request and response shapes.
 
@@ -120,7 +120,7 @@ Rules that keep calls up:
 ## 7. Notifications for apps that are not running
 
 - **Web push:** `GET /api/push/key`, then `POST /api/push/subscribe` and `/unsubscribe`. Needs VAPID keys on the server (`features.push`).
-- **Native long-poll (no Google services):** `POST /api/native/notifications/register`, then `GET /api/native/notifications/events` as a long poll, and `POST …/ack`. This is how Ember delivers calls and messages without FCM.
+- **Native long-poll (no Google services):** `POST /api/native/notifications/register`, then `GET /api/native/notifications/events` as a long poll, and `POST …/ack`. This is how Hearth Live Messenger delivers calls and messages without FCM.
 
 ## 8. Backups kept on the server
 
@@ -134,7 +134,7 @@ If `features.backups` is true, a client may store sealed backup files for the si
 | `DELETE /api/backup/files/:name` | delete |
 | `GET /api/backup/key` | the person's backup key (so a new device can open their backups after signing in) |
 
-A good client offers this next to other places (a folder, WebDAV, S3, FTP, SFTP) and, on a fresh install, offers to restore from it right after the first sign-in. Ember does exactly that.
+A good client offers this next to other places (a folder, WebDAV, S3, FTP, SFTP) and, on a fresh install, offers to restore from it right after the first sign-in. Hearth Live Messenger does exactly that.
 
 ## 9. Crash reports
 
@@ -144,7 +144,7 @@ If `features.crashReports` is true, a client may send its crashes. No sign-in is
 
 ```json
 {
-  "source": "ember",
+  "source": "android",
   "kind": "crash",
   "appVersion": "1.1.0",
   "platform": "Android 15 (API 35)",
@@ -156,7 +156,7 @@ If `features.crashReports` is true, a client may send its crashes. No sign-in is
 }
 ```
 
-- `source` (a short name such as `ember` or `web`) and `message` are required. `kind` is `crash`, `error` or `anr`.
+- `source` (a short name such as `android` or `web`) and `message` are required. `kind` is `crash`, `error` or `anr`.
 - Limits: message 2000 characters, stack 24000, context 4000 as JSON (left out if larger). The answer is `{ "ok": true, "id": "..." }`.
 - `400` says what is wrong, `403` means the server does not collect reports (drop the report), `429` has `retry-after` (keep it and try later).
 - Reports with the same exception type, message shape and top three stack frames form one group. Numbers and file positions do not count, so a rebuild keeps the group.

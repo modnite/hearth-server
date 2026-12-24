@@ -3,7 +3,7 @@ import { nanoid } from 'nanoid';
 import { db, now } from './db.js';
 
 /**
- * Crash reports from clients (Ember, the web app, anything else that wants to send them). A report is one occurrence; occurrences with the
+ * Crash reports from clients (Hearth Live Messenger, the web app, anything else that wants to send them). A report is one occurrence; occurrences with the
  * same signature (exception type, message shape and top frames) form a group, and the group is what an administrator reviews, marks as
  * fixed, or deletes. A new occurrence of a group marked fixed reopens it.
  */
@@ -33,6 +33,10 @@ CREATE TABLE IF NOT EXISTS crash_state (
 );
 `);
 
+// Android apps before 1.23 sign their reports with the app's first name. Kept as "android", so old and new reports read the same.
+const FIRST_NAME = 'ember';
+db.prepare("UPDATE crash_reports SET source = 'android' WHERE source = ?").run(FIRST_NAME);
+
 export const LIMITS = { message: 2000, stack: 24_000, context: 4000, version: 40, platform: 80, device: 80, maxRows: 5000 };
 
 export const KINDS = ['crash', 'error', 'anr'] as const;
@@ -56,8 +60,9 @@ const text = (v: unknown, max: number): string => (typeof v === 'string' ? v.rep
 export function parseReport(body: unknown): CrashInput | string {
   if (!body || typeof body !== 'object') return 'send a JSON object';
   const b = body as Record<string, unknown>;
-  const source = text(b.source, 20).toLowerCase();
-  if (!/^[a-z][a-z0-9-]{1,19}$/.test(source)) return 'source must be a short name such as ember or web';
+  const sent = text(b.source, 20).toLowerCase();
+  const source = sent === FIRST_NAME ? 'android' : sent;
+  if (!/^[a-z][a-z0-9-]{1,19}$/.test(source)) return 'source must be a short name such as android or web';
   const message = text(b.message, LIMITS.message).trim();
   if (!message) return 'a crash report needs a message';
   const kind = (KINDS as readonly string[]).includes(String(b.kind)) ? (b.kind as CrashKind) : 'crash';
