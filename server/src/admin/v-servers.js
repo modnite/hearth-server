@@ -1,4 +1,4 @@
-import { ago, api, button, confirmBox, h, modal, pageHead, pill, secretDialog, toast } from './ui.js';
+import { ago, api, button, confirmBox, h, modal, pageHead, secretDialog, state, tag, toast } from './ui.js';
 
 /** The dialog that links this server to a main server. `fresh` is the first-run screen where nobody is signed in yet. */
 export async function joinDialog(afterJoin) {
@@ -49,7 +49,7 @@ export async function servers(ctx) {
     if (!ok) return;
     try {
       const r = await api('/api/admin/cluster/add-mirror', { method: 'POST', body: { origin: url.value.trim(), name: name.value.trim() } });
-      await secretDialog({ title: 'Mirror code', lead: 'Paste it on the other server. It works once. Keep it private.', value: r.code });
+      await secretDialog({ title: 'Mirror code for the other server', value: r.code });
       refresh();
     } catch (e) { toast(e.message, true); }
   };
@@ -94,13 +94,13 @@ export async function servers(ctx) {
 
   const isMirror = c.role === 'mirror';
   const rows = c.nodes.map((n) => h('tr', null,
-    h('td', null, h('div', null, n.name, n.self ? h('span', { class: 'muted' }, ' (this server)') : null)),
-    h('td', null, h('span', { class: 'mono' }, n.url || 'no address')),
-    h('td', null, pill(roleOf(n), n.writable ? 'good' : '')),
-    h('td', null, n.self || n.reachable ? pill('Online', 'good') : pill('Not answering', 'warn'), n.self ? null : h('span', { class: 'muted' }, n.seenAt ? ` ${ago(n.seenAt)}` : '')),
+    h('td', null, h('div', null, n.name, n.self ? [' ', tag('This server')] : null)),
+    h('td', null, n.url || 'No address'),
+    h('td', null, roleOf(n)),
+    h('td', null, n.self || n.reachable ? state('Online', 'good') : state('Not answering', 'bad'), n.self ? null : h('span', { class: 'muted' }, n.seenAt ? ` ${ago(n.seenAt)}` : '')),
     h('td', { class: 'actions' }, n.self ? button('Edit', { small: true, onclick: rename }) : isMirror ? null : button('Remove', { small: true, kind: 'danger', onclick: () => remove(n) }))));
   c.pending.forEach((p) => rows.push(h('tr', null,
-    h('td', null, p.name), h('td', { class: 'muted' }, 'Waiting for the code to be used'), h('td', null, pill('Mirror')), h('td', null, pill('Not linked yet', 'warn')),
+    h('td', null, p.name), h('td', { class: 'muted' }, 'Waiting for the code to be used'), h('td', null, 'Mirror'), h('td', null, state('Not linked yet', 'warn')),
     h('td', { class: 'actions' }, button('Cancel', { small: true, onclick: () => api(`/api/admin/cluster/nodes/${p.id}`, { method: 'DELETE' }).then(refresh, (e) => toast(e.message, true)) })))));
 
   const sync = c.lastSync;
@@ -115,9 +115,8 @@ export async function servers(ctx) {
     ] }),
     c.error ? h('div', { class: 'banner bad', role: 'alert' }, h('div', { class: 'grow' }, c.error)) : null,
     h('div', { class: 'panel' },
-      h('div', { class: 'ph' }, 'Servers in this group', h('span', { class: 'meta num' }, `Round ${c.epoch}`)),
-      h('div', { class: 'pad' }, h('span', { class: 'muted' }, 'This server: '), status),
-      h('div', { class: 'table-wrap' }, h('table', { class: 'fixed' },
+      h('div', { class: 'ph' }, 'Servers in this group', h('span', { class: 'meta num' }, status)),
+            h('div', { class: 'table-wrap' }, h('table', { class: 'fixed' },
         h('colgroup', null, ['22%', '34%', '16%', '18%', '10%'].map((w) => h('col', { style: `width:${w}` }))),
         h('thead', null, h('tr', null, ['Server', 'Address', 'Role', 'State', ''].map((t) => h('th', null, t)))),
         h('tbody', null, rows)))));

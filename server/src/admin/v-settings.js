@@ -1,4 +1,4 @@
-import { api, button, h, megabytes, pageHead, pill, toast } from './ui.js';
+import { api, button, h, megabytes, pageHead, state, tag, toast } from './ui.js';
 
 /** Checks a value the way the server will, so a mistake shows next to the field at once. */
 function check(s, v) {
@@ -36,9 +36,9 @@ export async function settings(ctx) {
     values.set(s.key, v);
     const msg = check(s, v);
     if (msg) errors.set(s.key, msg); else errors.delete(s.key);
-    // A switch or a choice is drawn again; a box somebody is typing in is never rebuilt (it would lose the cursor after every key).
+    // Nothing is rebuilt while somebody is using it: a box would lose the cursor after every key, a switch its focus.
     const f = fields.get(s.key);
-    if (s.type === 'choice') f?.render(); else f?.soft();
+    f?.soft();
     refreshBar();
   };
 
@@ -60,28 +60,28 @@ export async function settings(ctx) {
       f.input = null; f.unit = null;
       let ctl;
       if (s.type === 'choice' && s.choices.length === 2 && s.choices.includes('on')) {
-        ctl = h('label', { class: 'check' }, h('input', { type: 'checkbox', role: 'switch', id, checked: v === 'on', 'aria-checked': String(v === 'on'), onchange: (e) => set(s, e.target.checked ? 'on' : 'off') }), v === 'on' ? 'Enabled' : 'Disabled');
+        ctl = h('input', { type: 'checkbox', role: 'switch', class: 'switch', id, checked: v === 'on', onchange: (e) => set(s, e.target.checked ? 'on' : 'off') });
       } else if (s.type === 'choice') {
-        ctl = h('div', { class: 'choice seg', role: 'radiogroup', 'aria-label': s.label }, s.choices.map((c) => h('label', null, h('input', { type: 'radio', name: id, value: c, checked: c === v, onchange: () => set(s, c) }), c)));
+        ctl = h('div', { class: 'tabs', role: 'radiogroup', 'aria-label': s.label }, s.choices.map((c) => h('label', null, h('input', { type: 'radio', name: id, value: c, checked: c === v, onchange: () => set(s, c) }), c[0].toUpperCase() + c.slice(1))));
       } else if (s.type === 'secret') {
         // One shape for every secret: a state badge and the actions that fit it. Not set: Set. Set: Replace, Clear. Typing: the box and Cancel.
         const pending = clear.has(s.key);
         const typing = v !== '' || f.replacing;
         const edit = () => { f.replacing = true; f.render(); f.input?.focus(); };
         if (pending && !typing) {
-          ctl = h('div', { class: 'secret-state' }, pill('Will be cleared', 'warn'),
+          ctl = h('div', { class: 'secret-state' }, state('Will be cleared', 'warn'),
             button('Undo', { small: true, onclick: () => { clear.delete(s.key); f.render(); refreshBar(); } }));
         } else if (!typing && s.set) {
-          ctl = h('div', { class: 'secret-state' }, pill('Set', 'good'),
+          ctl = h('div', { class: 'secret-state' }, state('Set', 'good'),
             button('Replace', { small: true, onclick: edit }),
             button('Clear', { small: true, kind: 'danger', onclick: () => { clear.add(s.key); values.set(s.key, ''); f.render(); refreshBar(); } }));
         } else if (!typing) {
-          ctl = h('div', { class: 'secret-state' }, pill('Not set'), button('Set', { small: true, onclick: edit }));
+          ctl = h('div', { class: 'secret-state' }, state('Not set'), button('Set', { small: true, onclick: edit }));
         } else {
           const input = h('input', { class: 'input mono', id, type: 'password', autocomplete: 'new-password', spellcheck: 'false', value: v, oninput: (e) => set(s, e.target.value) });
           f.input = input;
           const reveal = h('button', { type: 'button', class: 'btn quiet sm reveal', title: 'Show or hide the value', onclick: () => { const show = input.type === 'password'; input.type = show ? 'text' : 'password'; reveal.textContent = show ? 'Hide' : 'Show'; } }, 'Show');
-          ctl = h('div', { style: 'display:grid;gap:8px;width:100%' }, h('div', { class: 'input-wrap' }, input, reveal),
+          ctl = h('div', { class: 'wide' }, h('div', { class: 'input-wrap' }, input, reveal),
             h('button', { type: 'button', class: 'link', style: 'justify-self:start', onclick: () => { f.replacing = false; values.set(s.key, ''); errors.delete(s.key); f.render(); refreshBar(); } }, 'Cancel'));
         }
       } else if (s.type === 'number') {
@@ -89,7 +89,7 @@ export async function settings(ctx) {
         const input = h('input', { class: 'input num', id, type: 'text', inputmode: 'numeric', value: v, oninput: (e) => set(s, e.target.value.trim()) });
         f.input = input;
         f.unit = h('span', { class: 'hint num', style: 'justify-self:end' });
-        ctl = h('div', { style: 'display:grid;gap:6px;width:100%' }, h('div', { class: 'input-wrap' }, input, unit ? h('span', { class: 'suffix' }, unit) : null), unit ? f.unit : null);
+        ctl = h('div', { class: 'wide' }, h('div', { class: 'input-wrap' }, input, unit ? h('span', { class: 'suffix' }, unit) : null), unit ? f.unit : null);
         if (!unit) f.unit = null;
       } else {
         const long = s.key === 'motd';
@@ -104,11 +104,11 @@ export async function settings(ctx) {
     return wrap;
   }
 
-  const row = (s) => h('div', { class: 'setting' },
+  const row = (s) => h('div', { class: 'setting' + (s.type === 'choice' && s.choices.includes('on') && s.choices.length === 2 ? ' inline' : '') },
     h('div', null,
       h('div', { class: 'head' }, h('label', { class: 'name', for: `s-${s.key}` }, s.label.replace(/ \(MB\)$/, '')),
-        s.source === 'panel' ? pill('Set here', 'accent') : s.source === 'environment' ? pill('From environment') : null,
-        s.live ? null : pill('Needs restart', 'warn')),
+        s.source === 'panel' ? tag('Set here') : s.source === 'environment' ? tag('From environment') : null,
+        s.live ? null : tag('Needs a restart')),
       s.source === 'panel' ? h('div', { class: 'links' }, h('button', { type: 'button', class: 'link', onclick: async () => {
         try { await api('/api/admin/config', { method: 'PUT', body: { changes: { [s.key]: null } } }); toast('Back to the environment value'); ctx.render(); } catch (e) { toast(e.message, true); }
       } }, 'Use the environment value')) : null),
