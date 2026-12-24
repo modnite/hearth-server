@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.7.1 (24 Dec 2026)
+- Admin panel sign-in: the Hearth mark fills its picture frame, as in the desktop apps.
+
 ## 1.7.0 (23 Dec 2026)
 - The admin panel is redrawn with the parts of the Hearth apps: the sky band, white cards, glossy pill buttons, framed picture tiles whose frame shows a person's status, square status marks, switches and pill tabs, in Selawik. The colours are the apps' own palette.
 - Light, Dark, Black or the same as the device, picked under your name at the top right, where Sign out is now.

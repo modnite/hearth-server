@@ -85,8 +85,8 @@ function plainScreen(title, text, action) {
   app.replaceChildren(gateScreen(title, h('div', { class: 'pad', style: 'display:grid;gap:12px;justify-items:center;text-align:center' }, text ? h('p', null, text) : null, action)));
 }
 
-const logo = () => h('img', { class: 'logo', src: '/admin/hearth.svg', alt: '', width: 36, height: 36 });
-const gateScreen = (title, card, below) => h('main', { class: 'gate' }, h('div', { class: 'gate-in' }, logo(), h('h1', null, title), h('div', { class: 'panel' }, card), below));
+const logo = (file = 'hearth.svg') => h('img', { class: 'logo', src: `/admin/${file}`, alt: '', width: 36, height: 36 });
+const gateScreen = (title, card, below) => h('main', { class: 'gate' }, h('div', { class: 'gate-in' }, logo('hearth-tile.svg'), h('h1', null, title), h('div', { class: 'panel' }, card), below));
 
 // ---------------------------------------------------------------------------------------------- shell
 let content, navEl, sideEl, leaving = [], after = [];
