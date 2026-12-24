@@ -12,7 +12,7 @@ import { db } from './db.js';
 import { deleteGroup, groupDetail, listGroups, openGroupCount, parseReport, pruneReports, setResolved, signatureOf, storeReport, LIMITS } from './crashReports.js';
 
 const input = (over: Record<string, unknown> = {}) => {
-  const parsed = parseReport({ source: 'ember', message: 'java.lang.IllegalStateException: no room 42', stack: 'java.lang.IllegalStateException: no room 42\n\tat org.hearth.ember.Chat.send(Chat.kt:10)\n\tat org.hearth.ember.Ui.tap(Ui.kt:99)', appVersion: '1.0.0', ...over });
+  const parsed = parseReport({ source: 'android', message: 'java.lang.IllegalStateException: no room 42', stack: 'java.lang.IllegalStateException: no room 42\n\tat org.hearth.messenger.Chat.send(Chat.kt:10)\n\tat org.hearth.messenger.Ui.tap(Ui.kt:99)', appVersion: '1.0.0', ...over });
   if (typeof parsed === 'string') throw new Error(parsed);
   return parsed;
 };
@@ -25,8 +25,9 @@ describe('parsing a report', () => {
   it('needs a source and a message', () => {
     expect(parseReport(null)).toMatch(/JSON/);
     expect(parseReport({ message: 'x' })).toMatch(/source/);
-    expect(parseReport({ source: 'Ember App!', message: 'x' })).toMatch(/source/);
-    expect(parseReport({ source: 'ember', message: '   ' })).toMatch(/message/);
+    expect(parseReport({ source: 'ember', message: 'x' })).toMatchObject({ source: 'android' }); // apps before 1.23
+    expect(parseReport({ source: 'Hearth App!', message: 'x' })).toMatch(/source/);
+    expect(parseReport({ source: 'android', message: '   ' })).toMatch(/message/);
   });
   it('cuts long text and drops an oversized context', () => {
     const r = input({ message: 'm'.repeat(5000), stack: 's'.repeat(50_000), context: { big: 'x'.repeat(LIMITS.context + 1) }, kind: 'weird' });
@@ -42,13 +43,13 @@ describe('parsing a report', () => {
 
 describe('signatures', () => {
   it('ignore line numbers, numbers in the message and the order of unrelated fields', () => {
-    const a = signatureOf('ember', 'Boom 12', 'X\n\tat a.B.c(B.kt:1)\n\tat a.D.e(D.kt:2)');
-    const b = signatureOf('ember', 'Boom 99', 'X\n\tat a.B.c(B.kt:77)\n\tat a.D.e(D.kt:80)');
+    const a = signatureOf('android', 'Boom 12', 'X\n\tat a.B.c(B.kt:1)\n\tat a.D.e(D.kt:2)');
+    const b = signatureOf('android', 'Boom 99', 'X\n\tat a.B.c(B.kt:77)\n\tat a.D.e(D.kt:80)');
     expect(a).toBe(b);
   });
   it('tell different crashes and different sources apart', () => {
-    const a = signatureOf('ember', 'Boom', 'X\n\tat a.B.c(B.kt:1)');
-    expect(signatureOf('ember', 'Boom', 'X\n\tat a.Z.c(Z.kt:1)')).not.toBe(a);
+    const a = signatureOf('android', 'Boom', 'X\n\tat a.B.c(B.kt:1)');
+    expect(signatureOf('android', 'Boom', 'X\n\tat a.Z.c(Z.kt:1)')).not.toBe(a);
     expect(signatureOf('web', 'Boom', 'X\n\tat a.B.c(B.kt:1)')).not.toBe(a);
   });
   it('read browser stacks too', () => {

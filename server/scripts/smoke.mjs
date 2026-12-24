@@ -267,10 +267,10 @@ await check('group chats: add people, remove people, rename, hand over when the 
 });
 
 await check('crash reports: clients send them, the administrator reviews, fixes and deletes them', async () => {
-  const report = { source: 'ember', kind: 'crash', appVersion: '1.0.0', platform: 'Android 15', device: 'Pixel', message: 'java.lang.IllegalStateException: smoke 7', stack: 'java.lang.IllegalStateException: smoke 7\n\tat org.hearth.ember.A.b(A.kt:1)\n\tat org.hearth.ember.C.d(C.kt:2)' };
+  const report = { source: 'android', kind: 'crash', appVersion: '1.0.0', platform: 'Android 15', device: 'Pixel', message: 'java.lang.IllegalStateException: smoke 7', stack: 'java.lang.IllegalStateException: smoke 7\n\tat org.hearth.messenger.A.b(A.kt:1)\n\tat org.hearth.messenger.C.d(C.kt:2)' };
   assert.equal((await anon.call('/api/server/info')).json.features.crashReports, true);
   assert.equal((await anon.call('/api/crash-reports', { method: 'POST', body: report })).status, 200);
-  assert.equal((await anon.call('/api/crash-reports', { method: 'POST', body: { source: 'ember' } })).status, 400);
+  assert.equal((await anon.call('/api/crash-reports', { method: 'POST', body: { source: 'android' } })).status, 400);
   assert.equal((await alice.call('/api/crash-reports', { method: 'POST', body: { ...report, message: 'java.lang.IllegalStateException: smoke 9' } })).status, 200);
   assert.equal((await anon.call('/api/admin/crashes')).status, 401);
   assert.equal((await alice.call('/api/admin/crashes')).status, 403);

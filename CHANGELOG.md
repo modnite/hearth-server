@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.7.1 (24 Dec 2026)
+- Every mention of the Android app's first name is now Hearth Live Messenger, in the code, the API document and this list. Crash reports from Android are signed `android`; reports from older apps, and those already kept, are counted under the same name.
+
 ## 1.7.0 (23 Dec 2026)
 - The admin panel is redrawn with the parts of the Hearth apps: the sky band, white cards, glossy pill buttons, framed picture tiles whose frame shows a person's status, square status marks, switches and pill tabs, in Selawik. The colours are the apps' own palette.
 - Light, Dark, Black or the same as the device, picked under your name at the top right, where Sign out is now.
@@ -38,7 +41,7 @@
 - GIF and sticker search goes through the server (`/api/gifs/*`), so no app needs a key: with a Klipy key set in the panel it uses Klipy, otherwise the stack's own SearXNG (a new internal `searxng` service in compose.yml, reachable only by the Hearth server).
 
 ## 1.2.5 (19 Dec 2026)
-- Backups kept on the server: an upload measures the person's backup folder once instead of rescanning it for every 64 KB chunk. Ember now keeps each picture and file of a backup as its own file here, and the per-chunk rescan made those uploads crawl and blocked the server while it ran.
+- Backups kept on the server: an upload measures the person's backup folder once instead of rescanning it for every 64 KB chunk. Hearth Live Messenger now keeps each picture and file of a backup as its own file here, and the per-chunk rescan made those uploads crawl and blocked the server while it ran.
 
 ## 1.2.4 (15 Dec 2026)
 - Real-time channel: the server answers an app-level `{"t":"ping"}` with `{"t":"pong"}`. .NET apps never see protocol pings, so a quiet Hearth Live Messenger dropped its channel every 75 s and showed "Reconnecting to the server..."; they now ping and see the reply.

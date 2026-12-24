@@ -2,7 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { db, now } from './db.js';
 
 /**
- * The key that seals this person's Ember backups. It is made once, kept with the account and handed only to the signed-in owner, so a phone (or the
+ * The key that seals this person's backups. It is made once, kept with the account and handed only to the signed-in owner, so a phone (or the
  * desktop backup reader) needs no password of its own: signing in is the proof. Whoever is not that person cannot ask for it.
  */
 db.exec(`CREATE TABLE IF NOT EXISTS user_backup_key (

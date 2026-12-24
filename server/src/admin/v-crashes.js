@@ -1,6 +1,6 @@
 import { ago, api, button, confirmBox, copy, day, drawer, h, opens, pageHead, state, tabs, tag, time, toast } from './ui.js';
 
-const SOURCE = { ember: 'Hearth for Android', web: 'Web app' };
+const SOURCE = { android: 'Hearth for Android', web: 'Web app' };
 const sourceName = (s) => SOURCE[s] || s;
 const stamp = (ms) => `${day(ms)} ${time(ms)}`;
 

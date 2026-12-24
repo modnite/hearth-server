@@ -34,13 +34,13 @@ export const SETTINGS: SettingDef[] = [
   { key: 'registration', env: 'REGISTRATION', group: 'Joining', label: 'Who can create an account', help: 'Invite: needs an invite code or the house key. Open: anyone who can reach the server (limited to five new accounts an hour from one address).', type: 'choice', default: 'invite', choices: ['invite', 'open'], live: true },
   { key: 'registrationKey', env: 'REGISTRATION_KEY', group: 'Joining', label: 'House key', help: 'A shared passphrase (8 or more characters) that works like an invite code for everyone who knows it. Empty switches it off.', type: 'secret', default: '', live: true },
 
-  { key: 'backupStorage', env: 'BACKUP_STORAGE', group: 'Backups', label: 'Keep backups for people', help: 'Lets clients such as Ember store their sealed backups here. The server cannot read them.', type: 'choice', default: 'on', choices: ['on', 'off'], live: true },
+  { key: 'backupStorage', env: 'BACKUP_STORAGE', group: 'Backups', label: 'Keep backups for people', help: 'Lets clients such as Hearth Live Messenger store their sealed backups here. The server cannot read them.', type: 'choice', default: 'on', choices: ['on', 'off'], live: true },
   { key: 'backupQuotaMb', env: 'BACKUP_QUOTA_MB', group: 'Backups', label: 'Backup space per person (MB)', help: 'Each person gets this much room for backups.', type: 'number', default: '4096', live: true, min: 1, max: 1_000_000 },
   { key: 'backupMaxFileMb', env: 'BACKUP_MAX_FILE_MB', group: 'Backups', label: 'Largest single backup (MB)', help: 'A backup bigger than this is refused.', type: 'number', default: '1024', live: true, min: 1, max: 1_000_000 },
 
   { key: 'browser', env: 'BROWSE_PROXY', group: 'Features', label: 'Built-in browser proxy', help: 'Lets clients open web pages through this server. Switch off if you do not want the server fetching pages for people.', type: 'choice', default: 'on', choices: ['on', 'off'], live: true },
 
-  { key: 'crashReports', env: 'CRASH_REPORTS', group: 'Crash reports', label: 'Collect crash reports', help: 'Clients such as Ember and the web app send their crash logs here for you to review.', type: 'choice', default: 'on', choices: ['on', 'off'], live: true },
+  { key: 'crashReports', env: 'CRASH_REPORTS', group: 'Crash reports', label: 'Collect crash reports', help: 'Clients such as Hearth Live Messenger and the web app send their crash logs here for you to review.', type: 'choice', default: 'on', choices: ['on', 'off'], live: true },
   { key: 'crashKeepDays', env: 'CRASH_KEEP_DAYS', group: 'Crash reports', label: 'Keep reports for (days)', help: 'Older reports are deleted.', type: 'number', default: '90', live: true, min: 1, max: 3650 },
 
   { key: 'livekitUrl', env: 'LIVEKIT_URL', group: 'Calls', label: 'LiveKit address for clients', help: 'The wss:// address clients connect to for voice and video (the base address, no /rtc).', type: 'text', default: 'ws://localhost:7880', live: false },

@@ -72,14 +72,14 @@ try {
   const code = ['mWc3xT9kQe', 'Zr7uPq2LdA', 'h4NfYs8VbK', 'tJ6gRw1XcM', 'eB9vDk5HnS'];
   [[2 * H, null], [1 * D, null], [30 * D, 'lee'], [31 * D, 'noor'], [47 * D, 'sam']].forEach(([age, by], i) => db.prepare('INSERT INTO invites (code, created_by, created_at, used_by, used_at) VALUES (?, ?, ?, ?, ?)').run(code[i], i === 2 ? 'shots-mira' : me.id, now - age, by && `shots-${by}`, by && now - age + 3 * H));
 
-  const crash = db.prepare(`INSERT INTO crash_reports (id, at, source, kind, app_version, platform, device, signature, message, stack, context, user_id) VALUES (?, ?, 'ember', ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+  const crash = db.prepare(`INSERT INTO crash_reports (id, at, source, kind, app_version, platform, device, signature, message, stack, context, user_id) VALUES (?, ?, 'android', ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   let c = 0;
   const report = (sig, age, kind, v, plat, dev, msg, stack, who) => crash.run(`c${c++}`, now - age, kind, v, plat, dev, sig, msg, stack, JSON.stringify({ screen: 'Chat' }), `shots-${who}`);
-  const video = 'java.lang.IllegalStateException: Decoder released while a frame was waiting', vs = `${video}\n\tat org.hearth.ember.media.VideoView.onFrame(VideoView.kt:212)\n\tat org.hearth.ember.media.VideoView.release(VideoView.kt:148)\n\tat org.hearth.ember.ui.hearth.ViewerKt.HearthViewer(Viewer.kt:96)\n\tat android.os.Handler.dispatchMessage(Handler.java:107)\n\tat android.os.Looper.loop(Looper.java:317)`;
+  const video = 'java.lang.IllegalStateException: Decoder released while a frame was waiting', vs = `${video}\n\tat org.hearth.messenger.media.VideoView.onFrame(VideoView.kt:212)\n\tat org.hearth.messenger.media.VideoView.release(VideoView.kt:148)\n\tat org.hearth.messenger.ui.hearth.ViewerKt.HearthViewer(Viewer.kt:96)\n\tat android.os.Handler.dispatchMessage(Handler.java:107)\n\tat android.os.Looper.loop(Looper.java:317)`;
   report('a1', 3 * H, 'crash', '1.22.1', 'Android 15', 'Samsung Galaxy S23', video, vs, 'mira');
   report('a1', 9 * H, 'crash', '1.22.1', 'Android 14', 'Google Pixel 7', video, vs, 'jonas');
   for (let i = 0; i < 3; i++) report('a1', (1 + i) * D, 'crash', '1.22.0', 'Android 15', 'Samsung Galaxy S23', video, vs, 'mira');
-  report('a2', 26 * H, 'anr', '1.22.0', 'Android 14', 'Google Pixel 7', 'The app did not respond for 5 s while opening shared media', 'ANR in main\n\tat org.hearth.ember.data.MediaIndex.load(MediaIndex.kt:71)', 'jonas');
+  report('a2', 26 * H, 'anr', '1.22.0', 'Android 14', 'Google Pixel 7', 'The app did not respond for 5 s while opening shared media', 'ANR in main\n\tat org.hearth.messenger.data.MediaIndex.load(MediaIndex.kt:71)', 'jonas');
 
   db.prepare('DELETE FROM admin_log').run();
   [[4 * MIN, 'robin', 'setting', 'motd = Sunday dinner is at six.'], [2 * H, 'robin', 'invite', ''], [1 * D, 'robin', 'invite', ''], [1 * D + H, 'mira', 'resolve-crash', ''], [3 * D, 'robin', 'disable', 'oldtablet'], [5 * D, 'mira', 'setting', 'backupQuotaMb = 8192'], [6 * D, 'robin', 'reset-password', 'lee'], [12 * D, 'robin', 'make-admin', 'mira'], [31 * D, 'robin', 'invite', ''], [54 * D, 'robin', 'setup', '']]
