@@ -4,11 +4,11 @@
   <rect id="tile" x="8" y="8" width="240" height="240" rx="54" fill="#FFFFFF"/>
   <g id="art">
     <g transform="translate(120.4 138.8) rotate(20) scale(1.037)">
-      <g transform="scale(-1 1)"><path d="M13,2 C17,-12 19,-30 19,-47 A45,45 0 1 1 64,-2 C46,-2 30,3 13,2Z" fill="url(#purple)"/></g>
-      <g transform="scale(-1 1)"><path d="M13,12 C28,13 42,9 54,9 A33,33 0 1 1 21,42 C21,30 19,20 13,12Z" fill="url(#yellow)"/></g>
-      <path d="M13,12 C28,13 42,9 54,9 A33,33 0 1 1 21,42 C21,30 19,20 13,12Z" fill="url(#green)"/>
-      <path d="M13,2 C17,-12 19,-30 19,-47 A45,45 0 1 1 64,-2 C46,-2 30,3 13,2Z" fill="url(#orange)"/>
-      <path d="M0,-34.5 A8.5,8.5 0 0 1 8.5,-26 V54 A8.5,8.5 0 0 1 -8.5,54 V-26 A8.5,8.5 0 0 1 0,-34.5Z" fill="url(#body)"/><path d="M-13,-48 A13,13 0 1 1 13,-48 A13,13 0 1 1 -13,-48Z" fill="url(#head)"/>
+      <g transform="scale(-1 1)"><path d="M4,5 C12,-8 19,-28 19,-47 A45,45 0 1 1 64,-2 C46,-2 27,4 4,5Z" fill="url(#purple)"/></g>
+      <g transform="scale(-1 1)"><path d="M4,9 C22,11 42,9 54,9 A33,33 0 1 1 21,42 C21,30 16,18 4,9Z" fill="url(#yellow)"/></g>
+      <path d="M4,9 C22,11 42,9 54,9 A33,33 0 1 1 21,42 C21,30 16,18 4,9Z" fill="url(#green)"/>
+      <path d="M4,5 C12,-8 19,-28 19,-47 A45,45 0 1 1 64,-2 C46,-2 27,4 4,5Z" fill="url(#orange)"/>
+      <path d="M0,-34 A7.5,7.5 0 0 1 7.5,-26.5 V54 A7.5,7.5 0 0 1 -7.5,54 V-26.5 A7.5,7.5 0 0 1 0,-34Z" fill="url(#body)"/><path d="M-13,-48 A13,13 0 1 1 13,-48 A13,13 0 1 1 -13,-48Z" fill="url(#head)"/>
     </g><circle cx="45.5" cy="75.5" r="8.4" fill="#FFFFFF"/><circle cx="75.5" cy="60.5" r="8.4" fill="#FFFFFF"/><circle cx="105.5" cy="75.5" r="8.4" fill="#FFFFFF"/>
   </g>
 </svg>
