@@ -1,7 +1,6 @@
 import { checkSecondStep, disable as disableTotp, enable as enableTotp, isTotpOn, otpauthUri, startSetup, totpStatus } from './totp.js';
 import { browseEnabled, BrowseError, allowBrowse, fetchPage, rewriteHtml, textOf } from './browseProxy.js';
 import { backupKeyFor } from './backupKey.js';
-import { allowNudge } from './nudgeLimit.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -1225,7 +1224,7 @@ export function registerRoutes(app: FastifyInstance): void {
     if (!me) return;
     const roomId = (req.params as { id: string }).id;
     if (!isMember(roomId, me.id)) return reply.code(403).send({ error: 'not a member' });
-    if (allowNudge(me.id, roomId)) hub.toRoom(roomId, { t: 'nudge', roomId, userId: me.id });
+    hub.nudge(me.id, roomId);
     return { ok: true };
   });
 

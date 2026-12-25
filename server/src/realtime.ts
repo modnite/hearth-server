@@ -1,10 +1,12 @@
-import { allowNudge } from './nudgeLimit.js';
+import { NudgeRelay, NudgeRuns, surpriseFor } from './nudges.js';
 import { viewersOf, visibleUserIds } from './contacts.js';
 import type { FastifyInstance } from 'fastify';
 import { WebSocket, WebSocketServer } from 'ws';
 import { tokenFromCookieHeader, userFromToken } from './auth.js';
 import { db, isMember, memberIds, publicUser, type UserRow } from './db.js';
+import { env } from './env.js';
 import { pushToUser } from './push.js';
+import { dmBlocked } from './social.js';
 import { nudgeReaches } from './roomNotify.js';
 import { cancelNativeCall } from './nativeQueue.js';
 import { autoAwayStatus, isActivelyPresent } from './presence.js';
@@ -38,7 +40,7 @@ interface ClientState {
 }
 
 const nowMs = () => Date.now();
-/** Last nudge push per "sender:room", so a nudge cannot be spammed. */
+/** Last nudge push per "sender:room": a phone in a pocket hears about nudges once a minute, however many there are. */
 const lastNudge = new Map<string, number>();
 
 interface ActiveCall {
@@ -393,6 +395,46 @@ export class Hub {
     }
   }
 
+  private readonly nudgeRelay = new NudgeRelay((userId, roomId, count) =>
+    this.toRoom(roomId, { t: 'nudge', roomId, userId, count }),
+  );
+  private readonly nudgeRuns = new NudgeRuns();
+
+  /** Someone nudged a chat. [from] is the socket it came in on, if it came in on one. */
+  nudge(userId: string, roomId: string, from?: WebSocket): void {
+    if (!isMember(roomId, userId) || dmBlocked(roomId, userId)) return;
+    this.nudgeRelay.add(userId, roomId);
+
+    if (this.nudgeRuns.add(userId)) {
+      const row = db.prepare('SELECT username FROM users WHERE id = ?').get(userId) as { username: string } | undefined;
+      const text = surpriseFor(row?.username, { user: env.NUDGE_SURPRISE_USER, text: env.NUDGE_SURPRISE_TEXT });
+      if (text) {
+        const frame = { t: 'nudge.surprise', text };
+        if (from) this.send(from, frame);
+        else this.toUser(userId, frame);
+      }
+    }
+
+    // A nudge is deliberate, so it earns a notification even though messages only push when you are away.
+    // One per sender per room per minute.
+    const key = `${userId}:${roomId}`;
+    if (nowMs() - (lastNudge.get(key) ?? 0) <= 60_000) return;
+    lastNudge.set(key, nowMs());
+    const sender = db.prepare('SELECT display_name FROM users WHERE id = ?').get(userId) as { display_name: string } | undefined;
+    for (const member of memberIds(roomId)) {
+      if (member === userId || !nudgeReaches(roomId, member)) continue;
+      void pushToUser(member, {
+        title: `${sender ? sender.display_name : 'Someone'} nudged you`,
+        body: 'Open Hearth to nudge back.',
+        roomId,
+        url: `/?room=${roomId}`,
+        tag: `nudge-${roomId}`,
+        renotify: true,
+        urgent: true,
+      }, { web: !this.isActive(member) });
+    }
+  }
+
   private onFrame(state: ClientState, frame: Frame): void {
     switch (frame.t) {
       case 'subscribe': {
@@ -416,33 +458,7 @@ export class Hub {
       }
       case 'nudge': {
         const roomId = String(frame.roomId ?? '');
-        if (roomId && allowNudge(state.userId, roomId)) {
-          this.toRoom(roomId, { t: 'nudge', roomId, userId: state.userId });
-          // A nudge is deliberate, so it earns a notification even though
-          // messages only push when you are away — but not so deliberate that
-          // it can be spammed. One per sender per room per minute.
-          const key = `${state.userId}:${roomId}`;
-          if (nowMs() - (lastNudge.get(key) ?? 0) > 60_000) {
-            lastNudge.set(key, nowMs());
-            const sender = db
-              .prepare('SELECT display_name FROM users WHERE id = ?')
-              .get(state.userId) as { display_name: string } | undefined;
-            for (const member of memberIds(roomId)) {
-              if (member === state.userId || !nudgeReaches(roomId, member)) continue;
-              {
-                void pushToUser(member, {
-                  title: `${sender ? sender.display_name : 'Someone'} nudged you`,
-                  body: 'Open Hearth to nudge back.',
-                  roomId,
-                  url: `/?room=${roomId}`,
-                  tag: `nudge-${roomId}`,
-                  renotify: true,
-                  urgent: true,
-                }, { web: !this.isActive(member) });
-              }
-            }
-          }
-        }
+        if (roomId) this.nudge(state.userId, roomId, state.ws);
         break;
       }
       case 'call.start': {
