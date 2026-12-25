@@ -220,6 +220,10 @@ if (!hasColumn('users', 'wallpaper')) {
 if (!hasColumn('users', 'status_preset')) {
   db.exec("ALTER TABLE users ADD COLUMN status_preset TEXT NOT NULL DEFAULT 'online'");
 }
+// When this person switched voice notes off; 0 while they are on.
+if (!hasColumn('users', 'voice_notes_off_at')) {
+  db.exec('ALTER TABLE users ADD COLUMN voice_notes_off_at INTEGER NOT NULL DEFAULT 0');
+}
 if (!hasColumn('attachments', 'encrypted')) {
   db.exec('ALTER TABLE attachments ADD COLUMN encrypted INTEGER NOT NULL DEFAULT 0');
 }
@@ -259,6 +263,7 @@ export interface UserRow {
   /** The status the user chose (online/away/busy/invisible), restored on reconnect. */
   status_preset: string;
   status_message: string;
+  voice_notes_off_at: number;
   created_at: number;
   is_admin: number;
   disabled: number;
@@ -286,6 +291,7 @@ export function publicUser(u: UserRow) {
     wallpaper: u.wallpaper || null,
     status: u.status,
     statusMessage: u.status_message,
+    voiceNotesOffSince: u.voice_notes_off_at || null,
   };
 }
 

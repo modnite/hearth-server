@@ -47,8 +47,10 @@ Sessions are an opaque cookie named `hearth_session`. Native clients keep it the
 The user object:
 
 ```json
-{ "id": "…", "username": "ann", "displayName": "Ann", "avatarColor": "#7c6cff", "avatar": "/api/avatars/…" , "wallpaper": null, "status": "online", "statusMessage": "" }
+{ "id": "…", "username": "ann", "displayName": "Ann", "avatarColor": "#7c6cff", "avatar": "/api/avatars/…" , "wallpaper": null, "status": "online", "statusMessage": "", "voiceNotesOffSince": null }
 ```
+
+`voiceNotesOffSince` is the moment (milliseconds) this person switched voice notes off, or null while they are on. Switch your own with `PATCH /api/auth/me` `{ "voiceNotes": false }`. A voice note is a file named `voice-<digits>.<type>`. Uploading one is refused with 403 when you have them off, or when the other person in a direct chat does; the `error` is a line to show. In a group it is accepted, and a client should not play one to a user who has them off if it is newer than that moment. A server that does not send the field cannot do this.
 
 An account is addressed by `id` everywhere. Usernames can change.
 

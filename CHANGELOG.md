@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.10.0 (25 Dec 2026)
+- Voice notes can be switched off per account: `PATCH /api/auth/me` with `voiceNotes: false`. The user object says since when, as `voiceNotesOffSince` (null while they are on), so the other apps can tell.
+- Who has them off can't send any, and nobody can send one to them in a direct chat, older apps included: the upload is refused with a line the apps show. In a group a voice note still goes to the others, and who has them off gets no push for it. Sound files are not affected.
+
 ## 1.9.0 (25 Dec 2026)
 - Files up to 2 GB (`MAX_FILE_MB`): apps send big ones in pieces of 8 MB, so a proxy that limits one request (Cloudflare: 100 MB) no longer limits the file, and a dropped connection costs one piece. See `docs/API.md`. The old upload works as before, for apps that don't know the new one.
 - A file is refused when the disk would be left with less than 2 GB.

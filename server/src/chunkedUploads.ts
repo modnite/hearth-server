@@ -55,8 +55,8 @@ export interface ChunkedUploadDeps {
   dir: string;
   maxBytes: () => number;
   requireUser: (req: FastifyRequest, reply: FastifyReply) => { id: string } | null;
-  /** Why this person may not post here, or null when they may. */
-  refusal: (roomId: string, userId: string) => string | null;
+  /** Why this person may not post this file here, or null when they may. */
+  refusal: (roomId: string, userId: string, file: { filename: string; mime: string }) => string | null;
   /** Moves the file in and posts the message. */
   post: (file: string, upload: FinishedUpload) => { id: string };
   messageFor: (messageId: string) => unknown | null;
@@ -138,9 +138,9 @@ export function registerChunkedUploads(app: FastifyInstance, deps: ChunkedUpload
       const me = deps.requireUser(req, reply);
       if (!me) return;
       const roomId = (req.params as { id: string }).id;
-      const no = deps.refusal(roomId, me.id);
-      if (no) return reply.code(403).send({ error: no });
       const { filename, mime, size, body, encrypted, envelope, ...extra } = (req.body ?? {}) as Record<string, unknown>;
+      const no = deps.refusal(roomId, me.id, { filename: text(filename, 400), mime: text(mime, 200) });
+      if (no) return reply.code(403).send({ error: no });
       if (typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0) return reply.code(400).send({ error: 'the size of the file is required' });
       const max = encrypted === true ? Math.min(SEALED_LIMIT, deps.maxBytes()) : deps.maxBytes();
       if (size > max) return reply.code(413).send({ error: `${encrypted === true ? 'files in an encrypted chat' : 'files'} can be up to ${words(max)}`, max });
@@ -228,7 +228,7 @@ export function registerChunkedUploads(app: FastifyInstance, deps: ChunkedUpload
       }
       const at = received(u.id);
       if (busy.has(u.id) || at !== u.size) return reply.code(409).send({ error: 'the file is not complete', busy: busy.has(u.id), received: at });
-      const no = deps.refusal(u.roomId, u.userId);
+      const no = deps.refusal(u.roomId, u.userId, u);
       if (no) {
         drop(u.id);
         return reply.code(403).send({ error: no });
