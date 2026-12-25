@@ -20,7 +20,11 @@ describe('presence when the server starts', () => {
     add.run('gone', 'gone', 'Signed out', 'offline', 'away');
     before.close();
 
-    const { db } = await import('./db.js');
+    const { db, everyoneOffline } = await import('./db.js');
+    // A command-line tool that opens the database next to a running server leaves presence alone.
+    expect(db.prepare("SELECT count(*) AS n FROM users WHERE status = 'offline'").get()).toEqual({ n: 1 });
+    // The server itself does this when it starts.
+    everyoneOffline();
     const rows = db.prepare('SELECT id, status, status_preset FROM users ORDER BY id').all();
     expect(rows).toEqual([
       { id: 'crashed', status: 'offline', status_preset: 'busy' },

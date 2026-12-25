@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.8.1 (25 Dec 2026)
+- Running a command-line tool beside the server no longer marks everyone offline.
+
 ## 1.8.0 (25 Dec 2026)
 - Nudges are no longer limited: every one counts, however fast they come. A chat gets at most one `nudge` frame per sender every 50 ms, and its new `count` says how many nudges it stands for, so an autoclicker can't flood the others. The phone notification stays at one a minute.
 - A nudge only goes to a chat you are in, and not to somebody you blocked or who blocked you.
