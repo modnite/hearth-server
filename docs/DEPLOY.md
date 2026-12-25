@@ -45,6 +45,7 @@ Each setting has a default, an environment variable and a place in the panel. A 
 | Who can create an account | `REGISTRATION` (`invite` or `open`) | at once |
 | House key | `REGISTRATION_KEY` | at once |
 | Backups on/off, space per person, largest file | `BACKUP_STORAGE`, `BACKUP_QUOTA_MB`, `BACKUP_MAX_FILE_MB` | at once |
+| Biggest file people can send, in MB (2048) | `MAX_FILE_MB` | restart |
 | Built-in browser proxy | `BROWSE_PROXY` (`on`/`off`) | at once |
 | Collect crash reports, days to keep them | `CRASH_REPORTS` (`on`/`off`), `CRASH_KEEP_DAYS` | at once |
 | Public address | `HEARTH_DOMAIN` | restart |

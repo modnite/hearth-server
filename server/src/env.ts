@@ -38,6 +38,9 @@ const schema = z.object({
   // an account without a one-off invite code. Empty = invite codes only.
   REGISTRATION_KEY: z.string().default(''),
 
+  // The biggest file people can send, in megabytes. Apps send big files in pieces, so a proxy's limit on one request does not matter.
+  MAX_FILE_MB: z.coerce.number().int().positive().default(2048),
+
   // The surprise for a long run of nudges (see nudges.ts): whose it is and what it says. Off unless both are set.
   NUDGE_SURPRISE_USER: z.string().default(''),
   NUDGE_SURPRISE_TEXT: z.string().default(''),

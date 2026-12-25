@@ -44,6 +44,7 @@ import { hub } from './realtime.js';
 import { registerServerBackups } from './serverBackups.js';
 import { registerStickers, StickerStore } from './stickers.js';
 import { registerGifs } from './gifs.js';
+import { registerChunkedUploads, type FinishedUpload } from './chunkedUploads.js';
 import { GifPreviews } from './gifPreviews.js';
 import { closedPinIds, pinReopened, registerPinHistory } from './pinHistory.js';
 import { messageReaches, registerRoomNotify, roomNotify } from './roomNotify.js';
@@ -52,6 +53,7 @@ import { acceptContact, canSee, connectViaInvite, contactIds, pendingFor, remove
 import { registerNativeNotificationRoutes } from './nativeNotifications.js';
 import { addMembers, MemberError, passOnGroup, removeMember } from './groupMembers.js';
 
+/** The most one request may bring. Bigger files come in pieces, see chunkedUploads.ts. */
 const MAX_UPLOAD = 200 * 1024 * 1024;
 
 // Brute-force guards: failed logins per IP and per username, failed house-key/invite tries per IP.
@@ -235,6 +237,22 @@ function safeEqual(a: string, b: string): boolean {
   let diff = 0;
   for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
+}
+
+/** Posts a file that is already in the uploads folder under `id` as a new message, and tells the chat. */
+function postAttachment(id: string, f: Omit<FinishedUpload, 'extra'>): MessageRow {
+  const messageId = nanoid();
+  const safeName = f.filename.replace(/[^\w.\- ]+/g, '_').slice(0, 200) || 'file';
+  db.transaction(() => {
+    db.prepare(`INSERT INTO messages (id, room_id, user_id, body, created_at) VALUES (?, ?, ?, ?, ?)`).run(messageId, f.roomId, f.userId, f.body, now());
+    db.prepare(
+      `INSERT INTO attachments (id, message_id, room_id, filename, mime, size, encrypted, envelope, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).run(id, messageId, f.roomId, safeName, f.mime, f.size, f.encrypted ? 1 : 0, f.envelope, now());
+  })();
+  const message = messageById(messageId)!;
+  notifyNewMessage(f.roomId, message);
+  return message;
 }
 
 export function registerRoutes(app: FastifyInstance): void {
@@ -1239,7 +1257,6 @@ export function registerRoutes(app: FastifyInstance): void {
     if (!data) return reply.code(400).send({ error: 'no file' });
 
     const id = nanoid();
-    const safeName = data.filename.replace(/[^\w.\- ]+/g, '_').slice(0, 200) || 'file';
     const stored = path.join(uploadsDir, id);
     await new Promise<void>((resolve, reject) => {
       const out = fs.createWriteStream(stored);
@@ -1252,36 +1269,37 @@ export function registerRoutes(app: FastifyInstance): void {
       fs.rmSync(stored, { force: true });
       return reply.code(413).send({ error: 'file is too large' });
     }
-    const size = fs.statSync(stored).size;
-    const body = fieldValue(data.fields, 'body').slice(0, 16000);
     const isEncrypted = fieldValue(data.fields, 'encrypted') === '1';
-    const envelope = isEncrypted ? fieldValue(data.fields, 'envelope').slice(0, 2000) : '';
-
-    const messageId = nanoid();
-    const tx = db.transaction(() => {
-      db.prepare(
-        `INSERT INTO messages (id, room_id, user_id, body, created_at) VALUES (?, ?, ?, ?, ?)`,
-      ).run(messageId, roomId, me.id, body, now());
-      db.prepare(
-        `INSERT INTO attachments (id, message_id, room_id, filename, mime, size, encrypted, envelope, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).run(
-        id,
-        messageId,
-        roomId,
-        safeName,
-        data.mimetype || 'application/octet-stream',
-        size,
-        isEncrypted ? 1 : 0,
-        envelope,
-        now(),
-      );
+    const message = postAttachment(id, {
+      userId: me.id,
+      roomId,
+      filename: data.filename,
+      mime: data.mimetype || 'application/octet-stream',
+      size: fs.statSync(stored).size,
+      body: fieldValue(data.fields, 'body').slice(0, 16000),
+      encrypted: isEncrypted,
+      envelope: isEncrypted ? fieldValue(data.fields, 'envelope').slice(0, 2000) : '',
     });
-    tx();
-
-    const message = messageById(messageId)!;
-    notifyNewMessage(roomId, message);
     return { message: fullMessage(message) };
+  });
+
+  registerChunkedUploads(app, {
+    dir: path.join(env.DATA_DIR, 'partial'),
+    maxBytes: () => env.MAX_FILE_MB * 1024 * 1024,
+    requireUser,
+    refusal: (roomId, userId) => {
+      if (!isMember(roomId, userId)) return 'not a member';
+      return dmBlocked(roomId, userId) ? 'this person is not receiving your messages' : null;
+    },
+    post: (file, upload) => {
+      const id = nanoid();
+      fs.renameSync(file, path.join(uploadsDir, id));
+      return postAttachment(id, upload);
+    },
+    messageFor: (id) => {
+      const m = messageById(id);
+      return m ? fullMessage(m) : null;
+    },
   });
 
   // ---------------------------------------------------------------- messages
