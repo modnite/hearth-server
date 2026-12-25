@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- The admin panel has the new Hearth icon, the butterfly.
+
 ## 1.10.0 (25 Dec 2026)
 - Voice notes can be switched off per account: `PATCH /api/auth/me` with `voiceNotes: false`. The user object says since when, as `voiceNotesOffSince` (null while they are on), so the other apps can tell.
 - Who has them off can't send any, and nobody can send one to them in a direct chat, older apps included: the upload is refused with a line the apps show. In a group a voice note still goes to the others, and who has them off gets no push for it. Sound files are not affected.
