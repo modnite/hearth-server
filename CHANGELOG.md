@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.8.0 (25 Dec 2026)
+- Nudges are no longer limited: every one counts, however fast they come. A chat gets at most one `nudge` frame per sender every 50 ms, and its new `count` says how many nudges it stands for, so an autoclicker can't flood the others. The phone notification stays at one a minute.
+- A nudge only goes to a chat you are in, and not to somebody you blocked or who blocked you.
+- `NUDGE_SURPRISE_USER` and `NUDGE_SURPRISE_TEXT`: 69 nudges in one go (no pause of 3 seconds) by that account sends the text to the device it nudges from, as `nudge.surprise`. Off unless both are set.
+
 ## 1.7.1 (24 Dec 2026)
 - Every mention of the Android app's first name is now Hearth Live Messenger, in the code, the API document and this list. Crash reports from Android are signed `android`; reports from older apps, and those already kept, are counted under the same name.
 

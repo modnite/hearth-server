@@ -89,7 +89,7 @@ Frames are JSON objects with a type in `t`.
 |---|---|
 | `{ "t": "subscribe", "roomId" }` | get live events for a chat (the server replies `subscribed`) |
 | `{ "t": "typing", "roomId", "typing": true }` | typing indicator |
-| `{ "t": "nudge", "roomId" }` | a nudge (rate limited) |
+| `{ "t": "nudge", "roomId" }` | a nudge; send as many as you like |
 | `{ "t": "presence.set", "status": "online\|away\|busy\|invisible", "statusMessage" }` | your status |
 | `{ "t": "presence.visibility", "visible": false }` | whether this device is on screen (the server only sends push notifications when no device is) |
 | `{ "t": "presence.idle", "idle": true }` | nobody has used this device for over 20 minutes (`false` once they do again). When every connected device is idle, someone whose chosen status is Available shows as Away, and goes back to Available as soon as one is used. Busy, Away and Appear offline chosen by hand are never changed. |
@@ -98,7 +98,9 @@ Frames are JSON objects with a type in `t`.
 
 **You receive** (the ones listed here; ignore types you do not know)
 
-`message`, `message.updated`, `message.deleted`, `pins`, `pinHistory`, `read`, `typing`, `nudge`, `presence`, `room.updated`, `room.removed`, `room.event`, `contacts.changed`, `call.ring.stop`, `call.accepted`, `call.declined`, `call.end`, `pong`, and call state frames.
+`message`, `message.updated`, `message.deleted`, `pins`, `pinHistory`, `read`, `typing`, `nudge`, `presence`, `room.updated`, `room.removed`, `room.event`, `contacts.changed`, `nudge.surprise`, `call.ring.stop`, `call.accepted`, `call.declined`, `call.end`, `pong`, and call state frames.
+
+`nudge` carries `roomId`, `userId` and `count`: a sender's nudges come in at most one frame every 50 ms, and `count` is how many the frame stands for (1 when it is missing). `nudge.surprise` carries a plain `text` to show large to the person who has just sent 69 nudges in one go; it only comes when the server has one set.
 
 The server pings; reply to pings (any WebSocket library does) or it drops you. If your library hides protocol pings from you, send `ping` every 25 seconds and treat a channel with no frame for 75 seconds as dead. After a drop, reconnect with back-off and re-fetch what you missed with `GET /api/rooms/:id/messages`. A person counts as offline about 20 seconds after their last socket closes.
 

@@ -37,6 +37,10 @@ const schema = z.object({
   // A shared registration passphrase ("house key"): whoever knows it can create
   // an account without a one-off invite code. Empty = invite codes only.
   REGISTRATION_KEY: z.string().default(''),
+
+  // The surprise for a long run of nudges (see nudges.ts): whose it is and what it says. Off unless both are set.
+  NUDGE_SURPRISE_USER: z.string().default(''),
+  NUDGE_SURPRISE_TEXT: z.string().default(''),
 });
 
 
