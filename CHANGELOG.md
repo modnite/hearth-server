@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.9.0 (25 Dec 2026)
+- Files up to 2 GB (`MAX_FILE_MB`): apps send big ones in pieces of 8 MB, so a proxy that limits one request (Cloudflare: 100 MB) no longer limits the file, and a dropped connection costs one piece. See `docs/API.md`. The old upload works as before, for apps that don't know the new one.
+- A file is refused when the disk would be left with less than 2 GB.
+
 ## 1.8.1 (25 Dec 2026)
 - Running a command-line tool beside the server no longer marks everyone offline.
 

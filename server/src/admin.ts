@@ -176,7 +176,7 @@ export function registerAdmin(app: FastifyInstance, deps: AdminDeps): void {
       setupNeeded: count('SELECT COUNT(*) AS n FROM users') === 0 && !clusterInfo(),
       features: { calls: livekitConfigured(), push: pushEnabled(), backups: backupStorageOn(), browser: cfg('browser') !== 'off', twoStep: true, friends: true, crashReports: cfg('crashReports') !== 'off' },
       cluster: clusterInfo(),
-      limits: { backupQuotaMb: Number(cfg('backupQuotaMb')), backupMaxFileMb: Number(cfg('backupMaxFileMb')) },
+      limits: { backupQuotaMb: Number(cfg('backupQuotaMb')), backupMaxFileMb: Number(cfg('backupMaxFileMb')), maxFileMb: env.MAX_FILE_MB },
     };
   });
 
