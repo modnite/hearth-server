@@ -49,6 +49,7 @@ import { GifPreviews } from './gifPreviews.js';
 import { closedPinIds, pinReopened, registerPinHistory } from './pinHistory.js';
 import { messageReaches, registerRoomNotify, roomNotify } from './roomNotify.js';
 import { isArchived, setArchived, clearedAt, clearChat, blockedEitherWay, dmBlocked, findUser, friendCodeOf, registerSocial, USERNAME_RULE, usernameFree, validUsername } from './social.js';
+import { setVoiceNotes, voiceNoteReaches, voiceNoteRefusal } from './voiceNotes.js';
 import { acceptContact, canSee, connectViaInvite, contactIds, pendingFor, removeContact, requestContact, visibleUserIds } from './contacts.js';
 import { registerNativeNotificationRoutes } from './nativeNotifications.js';
 import { addMembers, MemberError, passOnGroup, removeMember } from './groupMembers.js';
@@ -202,8 +203,10 @@ function notifyNewMessage(roomId: string, message: MessageRow): void {
         : attachmentsFor(message.id).length
           ? 'sent an attachment'
         : 'sent a message';
+  const files = attachmentsFor(message.id) as { filename: string; mime: string }[];
   for (const member of memberIds(roomId)) {
     if (member === message.user_id) continue;
+    if (!voiceNoteReaches(member, message.body, files)) continue;
     // An archived chat is quiet: no push, but its unread count still grows.
     if (isArchived(roomId, member)) continue;
     if (!messageReaches(roomId, member, { body: message.body, encrypted: Boolean(room?.encrypted) })) continue;
@@ -504,6 +507,8 @@ export function registerRoutes(app: FastifyInstance): void {
     db.prepare(
       'UPDATE users SET display_name = COALESCE(?, display_name), status_message = COALESCE(?, status_message), avatar_color = COALESCE(?, avatar_color), wallpaper = COALESCE(?, wallpaper) WHERE id = ?',
     ).run(displayName ?? null, statusMessage ?? null, avatarColor ?? null, cleanWallpaper, me.id);
+    const { voiceNotes } = req.body as { voiceNotes?: unknown };
+    if (typeof voiceNotes === 'boolean') setVoiceNotes(me.id, voiceNotes, now());
     const updated = userById(me.id)!;
     hub.broadcastPresence(me.id);
     return { user: publicUser(updated) };
@@ -1255,6 +1260,11 @@ export function registerRoutes(app: FastifyInstance): void {
 
     const data = await req.file({ limits: { fileSize: MAX_UPLOAD } });
     if (!data) return reply.code(400).send({ error: 'no file' });
+    const no = voiceNoteRefusal(roomId, me.id, data.filename ?? '', data.mimetype ?? '');
+    if (no) {
+      data.file.resume();
+      return reply.code(403).send({ error: no });
+    }
 
     const id = nanoid();
     const stored = path.join(uploadsDir, id);
@@ -1287,9 +1297,9 @@ export function registerRoutes(app: FastifyInstance): void {
     dir: path.join(env.DATA_DIR, 'partial'),
     maxBytes: () => env.MAX_FILE_MB * 1024 * 1024,
     requireUser,
-    refusal: (roomId, userId) => {
+    refusal: (roomId, userId, file) => {
       if (!isMember(roomId, userId)) return 'not a member';
-      return dmBlocked(roomId, userId) ? 'this person is not receiving your messages' : null;
+      return dmBlocked(roomId, userId) ? 'this person is not receiving your messages' : voiceNoteRefusal(roomId, userId, file.filename, file.mime);
     },
     post: (file, upload) => {
       const id = nanoid();
