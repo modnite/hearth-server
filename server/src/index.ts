@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { nanoid } from 'nanoid';
 import { registerAdmin, collectRoutes, SOFTWARE, VERSION } from './admin.js';
 import { hashPassword, purgeExpiredSessions } from './auth.js';
-import { db, now } from './db.js';
+import { db, everyoneOffline, now } from './db.js';
 import { env } from './env.js';
 import { hub } from './realtime.js';
 import { registerMirror, startMirror } from './mirror.js';
@@ -100,6 +100,7 @@ ensureFirstUser();
 purgeExpiredSessions();
 setInterval(purgeExpiredSessions, 60 * 60_000).unref();
 
+everyoneOffline();
 await app.listen({ port: env.PORT, host: '0.0.0.0' });
 startMirror();
 app.log.info(`Hearth ready on port ${env.PORT} (domain ${env.HEARTH_DOMAIN})`);
