@@ -249,5 +249,8 @@ export function registerChunkedUploads(app: FastifyInstance, deps: ChunkedUpload
   });
 
   sweep();
+  const hourly = setInterval(sweep, 3600_000);
+  hourly.unref();
+  app.addHook('onClose', async () => clearInterval(hourly));
   return { sweep };
 }
