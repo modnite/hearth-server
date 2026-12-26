@@ -5,8 +5,12 @@ import { localSessions } from './mirrorSync.js';
 import { purgeNativeNotifications, revokeNativeSession } from './nativeQueue.js';
 
 const SESSION_COOKIE = 'hearth_session';
-const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30;
-const RENEW_EVERY_MS = 1000 * 60 * 60 * 24;
+/** Sign-ins have no time limit (che, Dec 26): they end by signing out, a password change or removing the device. The year 9999. */
+export const NEVER = 253_402_300_799_000;
+/** The longest a browser keeps a cookie; each visit starts it again. */
+const COOKIE_SECONDS = 400 * 24 * 60 * 60;
+/** Spare sign-ins kept for one sign-in: enough for a few tabs opened together. */
+const SPARES = 3;
 
 export function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16);
@@ -23,20 +27,34 @@ export function verifyPassword(password: string, stored: string): boolean {
   return actual.length === expected.length && crypto.timingSafeEqual(expected, actual);
 }
 
-/** Drop expired sessions; called at boot and hourly. */
+/** Drops sign-ins that ran out under the old 30 and 90 day limits, and lifts the limit from the others (also those copied from an
+ *  older server of the group). Called at boot and hourly. */
 export function purgeExpiredSessions(): void {
   purgeNativeNotifications();
   db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(now());
   db.prepare('DELETE FROM remember_tokens WHERE expires_at <= ?').run(now());
+  for (const table of ['sessions', 'remember_tokens', 'native_notification_devices']) db.prepare(`UPDATE ${table} SET expires_at = ? WHERE expires_at < ?`).run(NEVER, NEVER);
 }
 
 /** A new sign-in token for a person, stored. */
-export function issueSession(userId: string): string {
+export function issueSession(userId: string, spareOf: string | null = null): string {
   const token = crypto.randomBytes(32).toString('hex');
   if (localSessions.size > 500) localSessions.clear();
   localSessions.add(token);
-  db.prepare('INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)').run(token, userId, now(), now() + SESSION_TTL_MS);
+  db.prepare('INSERT INTO sessions (token, user_id, created_at, expires_at, spare_of) VALUES (?, ?, ?, ?, ?)').run(token, userId, now(), NEVER, spareOf);
   return token;
+}
+
+/** A second sign-in for another server of the group. It ends with the one it was made from, until it is taken into use. */
+export function issueSpare(userId: string, session: string): string {
+  const token = issueSession(userId, session);
+  db.prepare('DELETE FROM sessions WHERE spare_of = ? AND token NOT IN (SELECT token FROM sessions WHERE spare_of = ? ORDER BY created_at DESC, rowid DESC LIMIT ?)')
+    .run(session, session, SPARES);
+  return token;
+}
+
+export function useSpare(token: string): void {
+  db.prepare('UPDATE sessions SET spare_of = NULL WHERE token = ?').run(token);
 }
 
 export function createSession(userId: string, reply: FastifyReply): void {
@@ -51,26 +69,13 @@ export function setSessionCookie(reply: FastifyReply, token: string): void {
     // Secure only when the request really came over HTTPS (directly or through a proxy that says so), so a server reached over plain
     // HTTP on a home network still works; a browser would drop a Secure cookie there and nobody could sign in.
     secure: reply.request.protocol === 'https',
-    maxAge: SESSION_TTL_MS / 1000,
+    maxAge: COOKIE_SECONDS,
   });
-}
-
-/** A sign-in in use doesn't run out: at most once a day its 30 days start again. One that was ended (row gone) or has run out stays so.
- *  True when it was renewed. */
-export function renewSession(token: string | null): boolean {
-  if (!token) return false;
-  const t = now();
-  const until = t + SESSION_TTL_MS;
-  const renewed = db.prepare('UPDATE sessions SET expires_at = ? WHERE token = ? AND expires_at > ? AND expires_at < ?')
-    .run(until, token, t, until - RENEW_EVERY_MS).changes > 0;
-  // The phone's notification receiver ends with its sign-in, so it goes on with it too.
-  if (renewed) db.prepare('UPDATE native_notification_devices SET expires_at = ? WHERE session_token = ?').run(until, token);
-  return renewed;
 }
 
 export function destroySession(token: string, reply: FastifyReply): void {
   revokeNativeSession(token);
-  db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+  db.prepare('DELETE FROM sessions WHERE token = ? OR spare_of = ?').run(token, token);
   reply.clearCookie(SESSION_COOKIE, { path: '/' });
 }
 
@@ -110,8 +115,6 @@ export function requireUser(req: FastifyRequest, reply: FastifyReply): UserRow |
     reply.code(401).send({ error: 'unauthorized' });
     return null;
   }
-  const token = tokenFromCookieHeader(req.headers.cookie);
-  if (renewSession(token)) setSessionCookie(reply, token!); // the browser's copy has its own end date
   return user;
 }
 
@@ -119,8 +122,6 @@ export { SESSION_COOKIE, tokenFromCookieHeader };
 
 
 // ---- "Remember me on this device" ----------------------------------------------------------------
-export const REMEMBER_TTL_MS = 90 * 24 * 60 * 60 * 1000;
-
 const sha256 = (v: string): string => crypto.createHash('sha256').update(v).digest('hex');
 
 /** A new remembered device for this user: returns its public id and the secret (shown once, stored only hashed). */
@@ -130,7 +131,7 @@ export function createRememberToken(userId: string, label: string): { id: string
   const t = now();
   db.prepare(
     'INSERT INTO remember_tokens (id, user_id, token_hash, label, created_at, last_used_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-  ).run(id, userId, sha256(token), label.slice(0, 80), t, t, t + REMEMBER_TTL_MS);
+  ).run(id, userId, sha256(token), label.slice(0, 80), t, t, NEVER);
   return { id, token };
 }
 
@@ -148,7 +149,7 @@ export function redeemRememberToken(id: string, token: string): { userId: string
   db.prepare('UPDATE remember_tokens SET token_hash = ?, last_used_at = ?, expires_at = ? WHERE id = ?').run(
     sha256(next),
     t,
-    t + REMEMBER_TTL_MS,
+    NEVER,
     id,
   );
   return { userId: row.user_id, token: next };

@@ -6,7 +6,7 @@ import { pipeline } from 'node:stream/promises';
 import zlib from 'node:zlib';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { nanoid } from 'nanoid';
-import { currentUser, issueSession, setSessionCookie, userFromToken } from './auth.js';
+import { currentUser, issueSpare, setSessionCookie, tokenFromCookieHeader, userFromToken, useSpare } from './auth.js';
 import { db, now } from './db.js';
 import { env } from './env.js';
 import { decide, type Action, type PeerView } from './mirrorLogic.js';
@@ -730,13 +730,14 @@ export function registerMirror(app: FastifyInstance): void {
     const me = currentUser(req);
     if (!me) return reply.code(401).send({ error: 'unauthorized' });
     reply.header('cache-control', 'no-store');
-    return { token: issueSession(me.id) };
+    return { token: issueSpare(me.id, tokenFromCookieHeader(req.headers.cookie)!) };
   });
 
   app.post('/api/auth/adopt', async (req, reply) => {
     const token = String(((req.body ?? {}) as { token?: string }).token ?? '');
     const user = userFromToken(token);
     if (!user) return reply.code(401).send({ error: 'that sign-in has ended' });
+    useSpare(token);
     setSessionCookie(reply, token);
     return { ok: true };
   });

@@ -35,11 +35,12 @@ CREATE TABLE IF NOT EXISTS sessions (
   token      TEXT PRIMARY KEY,
   user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   created_at INTEGER NOT NULL,
-  expires_at INTEGER NOT NULL
+  expires_at INTEGER NOT NULL,
+  spare_of   TEXT
 );
 
 -- "Remember me on this device": one row per remembered device. The secret token is only ever stored hashed, is
--- single use (rotated on every login with it) and expires after 90 days without use.
+-- single use (rotated on every login with it) and has no time limit.
 CREATE TABLE IF NOT EXISTS remember_tokens (
   id           TEXT PRIMARY KEY,
   user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -220,6 +221,10 @@ export const now = () => Date.now();
 function hasColumn(table: string, column: string): boolean {
   const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
   return cols.some((c) => c.name === column);
+}
+// Which sign-in a spare one (for another server of the group) was made from.
+if (!hasColumn('sessions', 'spare_of')) {
+  db.exec('ALTER TABLE sessions ADD COLUMN spare_of TEXT');
 }
 if (!hasColumn('rooms', 'encrypted')) {
   db.exec('ALTER TABLE rooms ADD COLUMN encrypted INTEGER NOT NULL DEFAULT 0');
