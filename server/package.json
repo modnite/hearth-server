@@ -1,11 +1,13 @@
 {
   "name": "hearth-server",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "description": "The Hearth server: accounts, chats, calls, backups and an admin panel. Clients such as Hearth Live Messenger or the Hearth web app talk to it over HTTP and WebSocket.",
   "license": "MIT",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc -p tsconfig.build.json && node scripts/copy-admin.mjs",
