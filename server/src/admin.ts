@@ -509,7 +509,10 @@ export function registerAdmin(app: FastifyInstance, deps: AdminDeps): void {
     const file = path.join(adminDir, name);
     if (!file.startsWith(adminDir + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return reply.code(404).send({ error: 'not found' });
     return reply
-      .header('content-security-policy', "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+      .header('content-security-policy', path.extname(file) === '.svg'
+        // the icons carry their own light and dark colours
+        ? "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'"
+        : "default-src 'self'; style-src 'self'; script-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
       .header('x-content-type-options', 'nosniff')
       .header('referrer-policy', 'no-referrer')
       .header('cache-control', path.extname(file) === '.woff2' ? 'public, max-age=31536000, immutable' : 'no-cache')
