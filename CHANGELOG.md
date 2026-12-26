@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+- The admin panel's icon has Hearth's sky behind the butterfly instead of white, and turns dark in dark mode.
+
 ## 1.10.0 (25 Dec 2026)
 - The admin panel has the new Hearth icon, the butterfly.
 - Voice notes can be switched off per account: `PATCH /api/auth/me` with `voiceNotes: false`. The user object says since when, as `voiceNotesOffSince` (null while they are on), so the other apps can tell.
