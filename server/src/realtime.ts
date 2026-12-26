@@ -528,8 +528,8 @@ export class Hub {
       case 'presence.visibility': {
         // Whether this tab is on screen. Only the socket that reported it: a
         // user may have one tab visible and another in the background. An app that
-        // never reports doesn't count
-        // as on screen: it used to, and silenced every browser of that person.
+        // never reports doesn't count as on screen: it used to, and silenced every
+        // browser of that person.
         state.visible = frame.visible !== false;
         break;
       }
