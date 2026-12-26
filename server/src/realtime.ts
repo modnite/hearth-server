@@ -244,7 +244,7 @@ export class Hub {
   }
 
   private onConnection(ws: WebSocket, user: UserRow, device: string): void {
-    const state: ClientState = { ws, userId: user.id, device, rooms: new Set(), visible: true, idle: false };
+    const state: ClientState = { ws, userId: user.id, device, rooms: new Set(), visible: false, idle: false };
     this.clients.set(ws, state);
     if (!this.byUser.has(user.id)) this.byUser.set(user.id, new Set());
     this.byUser.get(user.id)!.add(ws);
@@ -527,7 +527,9 @@ export class Hub {
       }
       case 'presence.visibility': {
         // Whether this tab is on screen. Only the socket that reported it: a
-        // user may have one tab visible and another in the background.
+        // user may have one tab visible and another in the background. An app that
+        // never reports doesn't count
+        // as on screen: it used to, and silenced every browser of that person.
         state.visible = frame.visible !== false;
         break;
       }

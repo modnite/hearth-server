@@ -6,6 +6,7 @@ import { purgeNativeNotifications, revokeNativeSession } from './nativeQueue.js'
 
 const SESSION_COOKIE = 'hearth_session';
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30;
+const RENEW_EVERY_MS = 1000 * 60 * 60 * 24;
 
 export function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16);
@@ -54,6 +55,19 @@ export function setSessionCookie(reply: FastifyReply, token: string): void {
   });
 }
 
+/** A sign-in in use doesn't run out: at most once a day its 30 days start again. One that was ended (row gone) or has run out stays so.
+ *  True when it was renewed. */
+export function renewSession(token: string | null): boolean {
+  if (!token) return false;
+  const t = now();
+  const until = t + SESSION_TTL_MS;
+  const renewed = db.prepare('UPDATE sessions SET expires_at = ? WHERE token = ? AND expires_at > ? AND expires_at < ?')
+    .run(until, token, t, until - RENEW_EVERY_MS).changes > 0;
+  // The phone's notification receiver ends with its sign-in, so it goes on with it too.
+  if (renewed) db.prepare('UPDATE native_notification_devices SET expires_at = ? WHERE session_token = ?').run(until, token);
+  return renewed;
+}
+
 export function destroySession(token: string, reply: FastifyReply): void {
   revokeNativeSession(token);
   db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
@@ -96,6 +110,8 @@ export function requireUser(req: FastifyRequest, reply: FastifyReply): UserRow |
     reply.code(401).send({ error: 'unauthorized' });
     return null;
   }
+  const token = tokenFromCookieHeader(req.headers.cookie);
+  if (renewSession(token)) setSessionCookie(reply, token!); // the browser's copy has its own end date
   return user;
 }
 
