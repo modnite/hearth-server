@@ -2,6 +2,7 @@
 
 ## Unreleased
 - The admin panel's icon has Hearth's sky behind the butterfly instead of white, and turns dark in dark mode.
+- The butterfly sits in the middle of its icon.
 
 ## 1.10.0 (25 Dec 2026)
 - The admin panel has the new Hearth icon, the butterfly.
