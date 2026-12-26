@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.11.0 (25 Dec 2026)
 - The others in a chat can see that someone is sending a file, photo, video or voice note, or recording one: the new `sending` frame on the real-time channel.
 - The admin panel's icon has Hearth's sky behind the butterfly instead of white, and turns dark in dark mode.
 - The butterfly sits in the middle of its icon.
