@@ -1,5 +1,5 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
-import { renewSession, requireUser, tokenFromCookieHeader } from './auth.js';
+import { requireUser, tokenFromCookieHeader } from './auth.js';
 import { isMember } from './db.js';
 import { ackNativeEvents, enqueueNativeNotification, nativeDeviceForToken, nativeDeviceOwnedBy, nativeEvents, nativeWakeup, registerNativeDevice, revokeNativeDevice, type NativeDevice, type NativeEvent } from './nativeQueue.js';
 
@@ -14,7 +14,6 @@ export function registerNativeNotificationRoutes(app: FastifyInstance, ringing: 
     reply.header('cache-control', 'no-store');
     const device = nativeDeviceForToken(bearer(req));
     if (!device) reply.code(401).send({ error: 'notification receiver is no longer authorized' });
-    else renewSession(device.session_token); // a phone that only waits for messages is in use too
     return device;
   }
 

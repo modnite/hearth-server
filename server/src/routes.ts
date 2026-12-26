@@ -10,6 +10,8 @@ import {
   createRememberToken,
   createSession,
   destroySession,
+  setSessionCookie,
+  tokenFromCookieHeader,
   forgetRememberToken,
   hashPassword,
   redeemRememberToken,
@@ -490,6 +492,8 @@ export function registerRoutes(app: FastifyInstance): void {
   app.get('/api/auth/me', async (req, reply) => {
     const me = requireUser(req, reply);
     if (!me) return;
+    // A browser drops a cookie after 400 days at most: every visit starts them again.
+    setSessionCookie(reply, tokenFromCookieHeader(req.headers.cookie)!);
     return { user: publicUser(me), admin: Boolean(me.is_admin) };
   });
 
