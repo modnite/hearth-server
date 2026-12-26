@@ -1,6 +1,6 @@
 # Changelog
 
-## Next
+## 1.13.0 (26 Dec 2026)
 - Sign-ins have no time limit, on any app, and those that exist now lose theirs. They end by signing out, a changed password or removing the device. A browser itself forgets a sign-in after 400 days without a visit.
 - Fixed: a person with the desktop app or a web page open got no notifications in their browsers, because apps that never say whether they are on screen counted as being on it.
 
