@@ -92,6 +92,7 @@ Frames are JSON objects with a type in `t`.
 |---|---|
 | `{ "t": "subscribe", "roomId" }` | get live events for a chat (the server replies `subscribed`) |
 | `{ "t": "typing", "roomId", "typing": true }` | typing indicator |
+| `{ "t": "sending", "roomId", "what": "photo" }` | you are sending something: `recording` (a voice note being recorded), `voice`, `photo`, `gif`, `video`, `sound` or `file`. Repeat it every 5 seconds while it lasts, and send `"what": null` when it is done, cancelled or failed |
 | `{ "t": "nudge", "roomId" }` | a nudge; send as many as you like |
 | `{ "t": "presence.set", "status": "online\|away\|busy\|invisible", "statusMessage" }` | your status |
 | `{ "t": "presence.visibility", "visible": false }` | whether this device is on screen (the server only sends push notifications when no device is) |
@@ -101,7 +102,9 @@ Frames are JSON objects with a type in `t`.
 
 **You receive** (the ones listed here; ignore types you do not know)
 
-`message`, `message.updated`, `message.deleted`, `pins`, `pinHistory`, `read`, `typing`, `nudge`, `presence`, `room.updated`, `room.removed`, `room.event`, `contacts.changed`, `nudge.surprise`, `call.ring.stop`, `call.accepted`, `call.declined`, `call.end`, `pong`, and call state frames.
+`message`, `message.updated`, `message.deleted`, `pins`, `pinHistory`, `read`, `typing`, `sending`, `nudge`, `presence`, `room.updated`, `room.removed`, `room.event`, `contacts.changed`, `nudge.surprise`, `call.ring.stop`, `call.accepted`, `call.declined`, `call.end`, `pong`, and call state frames.
+
+`sending` carries `roomId`, `userId` and `what` (null when it is over, also when the sender's connection drops). Show an unknown `what` as a file, and drop the notice after 15 seconds without a repeat.
 
 `nudge` carries `roomId`, `userId` and `count`: a sender's nudges come in at most one frame every 50 ms, and `count` is how many the frame stands for (1 when it is missing). `nudge.surprise` carries a plain `text` to show large to the person who has just sent 69 nudges in one go; it only comes when the server has one set.
 

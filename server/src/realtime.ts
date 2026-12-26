@@ -7,6 +7,7 @@ import { db, isMember, memberIds, publicUser, type UserRow } from './db.js';
 import { env } from './env.js';
 import { pushToUser } from './push.js';
 import { dmBlocked } from './social.js';
+import { SendingNotes, sendingKind } from './sending.js';
 import { nudgeReaches } from './roomNotify.js';
 import { cancelNativeCall } from './nativeQueue.js';
 import { autoAwayStatus, isActivelyPresent } from './presence.js';
@@ -111,6 +112,7 @@ export class Hub {
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   private healthTimer: ReturnType<typeof setInterval> | null = null;
   private healthBusy = false;
+  private sendingNotes = new SendingNotes<ClientState>();
   private monitor = new CallHealthMonitor();
   private probe: LiveKitProbe = mediaProbe;
   /** `roomId|identity` of legacy clients the bridge holds in the media room: their connection is the bridge's. */
@@ -309,6 +311,9 @@ export class Hub {
   private onClose(state: ClientState): void {
     if (!this.clients.has(state.ws)) return;
     this.clients.delete(state.ws);
+    for (const roomId of this.sendingNotes.gone(state)) {
+      this.toRoom(roomId, { t: 'sending', roomId, userId: state.userId, what: null }, state.userId);
+    }
     const set = this.byUser.get(state.userId);
     set?.delete(state.ws);
     // This browser install is gone (its last socket closed): take just this
@@ -454,6 +459,15 @@ export class Hub {
             state.userId,
           );
         }
+        break;
+      }
+      case 'sending': {
+        // A file, photo or voice note on its way (or being recorded). A frame of its own, so apps that don't know it show nothing.
+        const roomId = String(frame.roomId ?? '');
+        if (!roomId || !isMember(roomId, state.userId) || dmBlocked(roomId, state.userId)) break;
+        const what = sendingKind(frame.what);
+        this.sendingNotes.set(state, roomId, what);
+        this.toRoom(roomId, { t: 'sending', roomId, userId: state.userId, what }, state.userId);
         break;
       }
       case 'nudge': {
