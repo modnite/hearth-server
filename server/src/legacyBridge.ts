@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { WebSocket, WebSocketServer } from 'ws';
 import { tokenFromCookieHeader, userFromToken } from './auth.js';
 import { db, isMember, type UserRow } from './db.js';
+import { callMode, noteCallDevice, TOO_OLD, type CallNow } from './callKeys.js';
 import { env } from './env.js';
 import { DownMixer, mulawDecode, mulawEncode } from './legacyAudio.js';
 import { media, mediaRoomName } from './media.js';
@@ -480,6 +481,7 @@ let roomEncrypted: ReturnType<typeof db.prepare> | undefined;
 export interface LegacyCallSeats {
   legacyJoin(roomId: string, userId: string, device: string): void;
   legacyLeave(roomId: string, userId: string, device: string): void;
+  callNow(roomId: string, userId: string, device?: string): CallNow;
 }
 
 export class LegacyBridge {
@@ -545,6 +547,8 @@ export class LegacyBridge {
         if (!roomId || !isMember(roomId, user.id)) return refuse('not a member of this conversation');
         const enc = (roomEncrypted ??= db.prepare('SELECT encrypted FROM rooms WHERE id = ?')).get(roomId) as { encrypted: number } | undefined;
         if (!enc) return refuse('unknown conversation');
+        noteCallDevice(user.id, device, false);
+        if (callMode(roomId, this.seats?.callNow(roomId, user.id, device) ?? { live: false, others: false }) === 'call') return refuse(TOO_OLD);
         let mediaKey: Buffer | null = null;
         if (enc.encrypted) {
           // Joining an encrypted conversation means this server holds its call key for the length of the call (it can then hear the call).

@@ -40,6 +40,7 @@ import { fetchPreview } from './preview.js';
 import { cfg, registrationOpen, sourceOf } from './config.js';
 import { FailureLimiter } from './ratelimit.js';
 import { pushToUser } from './push.js';
+import { callEncryption, refuseOld, registerCallKeyRoutes, type CallKeyDeps } from './callKeyRoutes.js';
 import { hub } from './realtime.js';
 import { registerServerBackups } from './serverBackups.js';
 import { registerStickers, StickerStore } from './stickers.js';
@@ -1518,6 +1519,12 @@ export function registerRoutes(app: FastifyInstance): void {
   });
 
   // ---------------------------------------------------------------- calls
+  const callKeyDeps: CallKeyDeps = {
+    requireUser,
+    isMember,
+    callNow: (roomId, userId, device) => hub.callNow(roomId, userId, device),
+    wantKey: (roomId, want) => hub.wantCallKey(roomId, want),
+  };
   app.post('/api/rooms/:id/call/token', async (req, reply) => {
     const me = requireUser(req, reply);
     if (!me) return;
@@ -1525,8 +1532,10 @@ export function registerRoutes(app: FastifyInstance): void {
     if (!isMember(roomId, me.id)) return reply.code(403).send({ error: 'not a member' });
     // Identity is per device, not per user: two devices of one user must not
     // displace each other in the SFU (same identity = the older one is dropped).
-    const body = (req.body ?? {}) as { device?: string };
+    const body = (req.body ?? {}) as { device?: string } & Record<string, unknown>;
     const device = typeof body.device === 'string' && body.device.length <= 64 ? body.device : 'web';
+    const encryption = callEncryption(callKeyDeps, roomId, me.id, device, body);
+    if (!encryption) return refuseOld(reply);
     const token = await media.mintToken({
       identity: `${me.id}:${device}`,
       name: me.display_name,
@@ -1537,8 +1546,9 @@ export function registerRoutes(app: FastifyInstance): void {
     const explicit = sourceOf('livekitUrl') !== 'default';
     const secure = req.protocol === 'https';
     const url = explicit ? env.LIVEKIT_URL : secure ? `wss://${req.hostname}` : `ws://${req.hostname}:7880`;
-    return { url, token, room: mediaRoomName(roomId) };
+    return { url, token, room: mediaRoomName(roomId), encryption };
   });
+  registerCallKeyRoutes(app, callKeyDeps);
 
   // ---------------------------------------------------------------- invites
   app.get('/api/invites', async (req, reply) => {

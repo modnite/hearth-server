@@ -186,6 +186,32 @@ CREATE TABLE IF NOT EXISTS e2ee_wraps (
   created_at       INTEGER NOT NULL,
   PRIMARY KEY (recipient_device, sender_device, key_id)
 );
+
+-- One encryption key per call (callKeys.ts): only wraps, which the server cannot open.
+CREATE TABLE IF NOT EXISTS call_keys (
+  room_id    TEXT PRIMARY KEY REFERENCES rooms(id) ON DELETE CASCADE,
+  mode       TEXT NOT NULL,
+  key_id     TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS call_key_wraps (
+  room_id TEXT NOT NULL REFERENCES call_keys(room_id) ON DELETE CASCADE,
+  key_id  TEXT NOT NULL,
+  device  TEXT NOT NULL,
+  eph     TEXT NOT NULL,
+  n       TEXT NOT NULL,
+  ct      TEXT NOT NULL,
+  PRIMARY KEY (room_id, key_id, device)
+);
+-- What each app install can do in calls, as it last said when it connected.
+CREATE TABLE IF NOT EXISTS call_devices (
+  user_id    TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  device     TEXT NOT NULL,
+  call_keys  INTEGER NOT NULL,
+  first_seen INTEGER NOT NULL,
+  seen_at    INTEGER NOT NULL,
+  PRIMARY KEY (user_id, device)
+);
 `);
 
 export const now = () => Date.now();

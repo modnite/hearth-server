@@ -12,6 +12,7 @@ import { nudgeReaches } from './roomNotify.js';
 import { cancelNativeCall } from './nativeQueue.js';
 import { autoAwayStatus, isActivelyPresent } from './presence.js';
 import { media, mediaProbe, mediaRoomName, roomIdFromMediaName } from './media.js';
+import { adoptCall, forgetCallKey, noteCallDevice, type CallNow } from './callKeys.js';
 import { CallStates, callIdentity, stateBelongsTo } from './callState.js';
 import {
   CallHealthMonitor,
@@ -159,6 +160,7 @@ export class Hub {
         return;
       }
       const device = deviceFromUrl(req.url);
+      noteCallDevice(user.id, device, /[?&]callKeys=1(&|$)/.test(req.url));
       this.wss.handleUpgrade(req, socket, head, (ws) => this.onConnection(ws, user, device));
     });
 
@@ -202,6 +204,7 @@ export class Hub {
         devices.set(p.user, set);
       }
       const startedBy = parsed[0]!.user;
+      adoptCall(roomId);
       this.calls.set(roomId, {
         ringing: false,
         startedBy,
@@ -582,6 +585,29 @@ export class Hub {
     if (call) this.toRoom(roomId, this.callFrame(roomId, call));
   }
 
+  /** For the call's key: is there a call, and is any device in it besides this one? */
+  callNow(roomId: string, userId: string, device?: string): CallNow {
+    const call = this.calls.get(roomId);
+    if (!call) return { live: false, others: false };
+    let others = false;
+    for (const [user, devices] of call.devices) {
+      for (const d of devices) if (user !== userId || d !== device) others = true;
+    }
+    return { live: true, others };
+  }
+
+  /** The devices in this call are asked to wrap its key for one more device. */
+  wantCallKey(roomId: string, want: { keyId: string; device: string; publicKey: string }): void {
+    const call = this.calls.get(roomId);
+    if (!call) return;
+    for (const [user, devices] of call.devices) {
+      for (const ws of this.byUser.get(user) ?? []) {
+        const state = this.clients.get(ws);
+        if (state && devices.has(state.device)) this.send(ws, { t: 'call.key.want', roomId, ...want });
+      }
+    }
+  }
+
   private startCall(roomId: string, userId: string, device: string): void {
     if (!isMember(roomId, userId)) return;
 
@@ -811,6 +837,7 @@ export class Hub {
     this.log.info({ roomId, by: userId ?? 'system', reason, had: call.participants.size }, 'call ended');
     for (const key of [...this.bridgeSeats]) if (key.startsWith(`${roomId}|`)) this.bridgeSeats.delete(key);
     this.calls.delete(roomId);
+    forgetCallKey(roomId);
     this.monitor.forgetRoom(roomId);
     this.toRoom(roomId, { t: 'call.end', roomId });
     // "End for everyone": close the media room as well, so an app that missed

@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.12.0 (26 Dec 2026)
+- Calls are encrypted in every chat: each call gets its own key, which this server can't read. As long as someone in a chat uses an app that doesn't know this yet, its calls stay as they were, so nobody ends up in a silent call. `CALL_ENCRYPTION=always` shuts older apps out instead, with a line saying why. See `docs/API.md`.
+
 ## 1.11.0 (25 Dec 2026)
 - The others in a chat can see that someone is sending a file, photo, video or voice note, or recording one: the new `sending` frame on the real-time channel.
 - The admin panel's icon has Hearth's sky behind the butterfly instead of white, and turns dark in dark mode.
