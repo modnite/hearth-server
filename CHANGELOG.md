@@ -1,5 +1,9 @@
 # Changelog
 
+## Next
+- A sign-in no longer runs out while it is used: its 30 days start again, once a day at most. Signing out, a changed password or 30 days without use still end it.
+- Fixed: a person with the desktop app or a web page open got no notifications in their browsers, because apps that never say whether they are on screen counted as being on it.
+
 ## 1.12.0 (26 Dec 2026)
 - Calls are encrypted in every chat: each call gets its own key, which this server can't read. As long as someone in a chat uses an app that doesn't know this yet, its calls stay as they were, so nobody ends up in a silent call. `CALL_ENCRYPTION=always` shuts older apps out instead, with a line saying why. See `docs/API.md`.
 
