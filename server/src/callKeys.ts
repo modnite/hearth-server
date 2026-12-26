@@ -133,10 +133,16 @@ export function callKeyDevices(roomId: string): { id: string; publicKey: string 
     .all(roomId) as { id: string; publicKey: string }[];
 }
 
-/** Makes sure this device can be wrapped to. A device id that belongs to someone else is left alone. */
+/**
+ * Makes sure this device can be wrapped to. A device id that belongs to someone else is left alone, unless the key is the
+ * same: then it is one app where another account signed in (apps keep their id and key), and nobody else can open its wraps.
+ */
 export function registerKeyDevice(userId: string, id: string, publicKey: string): boolean {
   const had = db.prepare('SELECT user_id AS u, public_key AS k FROM e2ee_devices WHERE id = ?').get(id) as { u: string; k: string } | undefined;
-  if (had && had.u !== userId) return false;
+  if (had && had.u !== userId) {
+    if (had.k !== publicKey) return false;
+    db.prepare('UPDATE e2ee_devices SET user_id = ? WHERE id = ?').run(userId, id);
+  }
   if (had?.k !== publicKey) {
     db.prepare(
       `INSERT INTO e2ee_devices (id, user_id, public_key, created_at) VALUES (?, ?, ?, ?)

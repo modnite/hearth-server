@@ -127,6 +127,11 @@ describe('the key', () => {
     expect(r.callEncryption(deps, 'plain', 'bob', 'bob-app', { callKeys: 1, keyDevice: 'ann-key', publicKey: 'x' })).toBeNull();
     expect(db.prepare("SELECT public_key AS p FROM e2ee_devices WHERE id = 'ann-key'").get()).toEqual({ p: 'pub-ann' });
   });
+  it('follows an app to the account that signs in on it next', () => {
+    token('ann');
+    expect(r.callEncryption(deps, 'plain', 'bob', 'bob-app', { callKeys: 1, keyDevice: 'ann-key', publicKey: 'pub-ann' })).toMatchObject({ mode: 'call' });
+    expect(k.keyDeviceOf('bob', 'ann-key')).toBeTruthy();
+  });
   it('has no claim in a call without its own key', () => {
     k.adoptCall('plain');
     expect(k.claimKey('plain', A, [])).toBeNull();
