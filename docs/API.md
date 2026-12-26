@@ -118,6 +118,23 @@ Calls use LiveKit. `features.calls` says whether the server has it.
 2. Get media access with `POST /api/rooms/:id/call/token` `{ "device"? }`. The answer is `{ "url", "token", "room" }`: connect any LiveKit client SDK to `url` with `token`.
 3. Report your mic and camera state with `call.state` so others see it. Send it on every change and every 10 s while in the call: a `call.state` from a member's device also seats that device in the call again if its seat was lost.
 
+### Encrypted calls
+
+Every call gets its own random 32-byte key, whether the chat is encrypted or not. The first device in makes it and wraps it to the devices of the chat's members; the server only stores the wraps. Media is sealed with LiveKit's end-to-end encryption (GCM, default key settings), and the key given to LiveKit is the standard base64 text of the 32 bytes.
+
+- Connect the WebSocket with `/ws?device=…&callKeys=1`, and ask for the token with `{ "device", "callKeys": 1, "keyDevice", "publicKey" }`: the id and X25519 public key (base64) of this device's encryption key, the same as in `/api/e2ee/device`.
+- The token's answer has `encryption`:
+  - `{ "mode": "none" }`: not encrypted. `{ "mode": "chat" }`: the media key made from the chat's group key.
+  - `{ "mode": "call", "keyId": null }`: make a key and claim it.
+  - `{ "mode": "call", "keyId", "wrap" }`: open the wrap. When it is null, ask `GET /api/rooms/:id/call/key?keyDevice=` every 500 ms until it is there.
+- `GET /api/rooms/:id/call/devices` lists who to wrap for: `{ "devices": [{ "id", "publicKey" }] }`.
+- `POST /api/rooms/:id/call/key` `{ "keyDevice", "keyId", "wraps": [{ "device", "eph", "n", "ct" }] }` claims the key, or adds wraps to it. The answer `{ "keyId", "wrap" }` is the key that counts: the first claim wins.
+- The frame `call.key.want` `{ roomId, keyId, device, publicKey }` asks whoever is in the call to wrap the key for one more device and post it.
+- A wrap is made as for the group key, with the HKDF info `hearth:callwrap:<roomId>`. `keyId` is the hex of the first 6 bytes of the key's SHA-256.
+- An app that doesn't send `callKeys` gets a 403 with a line to show when the call has its own key.
+
+How a call is encrypted is decided when it starts and stays until it ends. `CALL_ENCRYPTION` sets the rule: `auto` (the default) gives a call its own key when every app its members used in the last 14 days can do it, and else does what older apps do; `always`; `off`.
+
 Rules that keep calls up:
 
 - Use the same `device` for the token as for `/ws?device=`. The server matches the LiveKit identity (`userId:device`) to the socket to know who is in the call; a different name makes the device look absent from the media room.
