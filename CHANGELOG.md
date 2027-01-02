@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.14.0 (2 Jan 2027)
+- Apps can ask for any stretch of a chat: the messages before one, after one or around one. The answer says whether there are older and newer ones. Older apps keep working as they did.
+
 ## 1.13.1 (27 Dec 2026)
 - The icon is the dark one everywhere, in light mode too, and the butterfly sits in the middle of it.
 - In the light theme the Hearth picture in the admin panel has a day sky, so it blends in.
