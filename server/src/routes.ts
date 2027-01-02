@@ -50,6 +50,7 @@ import { registerGifs } from './gifs.js';
 import { registerChunkedUploads, type FinishedUpload } from './chunkedUploads.js';
 import { GifPreviews } from './gifPreviews.js';
 import { closedPinIds, pinReopened, registerPinHistory } from './pinHistory.js';
+import { readPage } from './messagePage.js';
 import { messageReaches, registerRoomNotify, roomNotify } from './roomNotify.js';
 import { isArchived, setArchived, clearedAt, clearChat, blockedEitherWay, dmBlocked, findUser, friendCodeOf, registerSocial, USERNAME_RULE, usernameFree, validUsername } from './social.js';
 import { setVoiceNotes, voiceNoteReaches, voiceNoteRefusal } from './voiceNotes.js';
@@ -1038,26 +1039,22 @@ export function registerRoutes(app: FastifyInstance): void {
     return reply.send(fs.createReadStream(filePath));
   });
 
+  // A chat is read a page at a time, in either direction, so an app only holds the part of it that is on the screen:
+  // the newest page, the one `before` a time, the one `after` a time, or the one `around` a message (to jump to it).
   app.get('/api/rooms/:id/messages', async (req, reply) => {
     const me = requireUser(req, reply);
     if (!me) return;
     const roomId = (req.params as { id: string }).id;
     if (!isMember(roomId, me.id)) return reply.code(403).send({ error: 'not a member' });
-    const { before, limit } = req.query as { before?: string; limit?: string };
-    const take = Math.min(Number(limit) || 50, 200);
-    const cleared = clearedAt(roomId, me.id);
-    const rows = (
-      before
-        ? db
-            .prepare(
-              `SELECT * FROM messages WHERE room_id = ? AND created_at > ? AND created_at < ? ORDER BY created_at DESC LIMIT ?`,
-            )
-            .all(roomId, cleared, Number(before), take)
-        : db
-            .prepare(`SELECT * FROM messages WHERE room_id = ? AND created_at > ? ORDER BY created_at DESC LIMIT ?`)
-            .all(roomId, cleared, take)
-    ) as MessageRow[];
-    return { messages: rows.reverse().map(fullMessage) };
+    const { before, after, around, limit } = req.query as { before?: string; after?: string; around?: string; limit?: string };
+    let time = Number(before) || undefined;
+    if (around) {
+      const target = messageById(around);
+      if (!target || target.room_id !== roomId || target.created_at <= clearedAt(roomId, me.id)) return reply.code(404).send({ error: 'not found' });
+      time = target.created_at;
+    }
+    const page = readPage(roomId, clearedAt(roomId, me.id), { [around ? 'around' : after ? 'after' : 'before']: after && !around ? Number(after) : time }, Number(limit) || 50);
+    return { messages: page.rows.map(fullMessage), older: page.older, newer: page.newer };
   });
 
   // Everything ever shared in a room — pictures, files, voice notes — in one
